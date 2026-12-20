@@ -21,14 +21,14 @@ test("two browsers join one room by code and play", async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
   const guest = await (await browser.newContext()).newPage();
 
-  await host.goto("/?scene=Online");
+  await host.goto("./?scene=Online");
   await waitScene(host, "Online");
   await press(host, "Enter"); // CRIAR SALA
   await waitScene(host, "Lobby");
   const code = await host.evaluate(() => (window as unknown as Win).vbConnection().code);
   expect(code).toMatch(/^[A-Z]{4}$/);
 
-  await guest.goto(`/?room=${code}`);
+  await guest.goto(`./?room=${code}`);
   await waitScene(guest, "Lobby");
 
   // Both confirm their default character twice: pick (already theirs) toggles ready.

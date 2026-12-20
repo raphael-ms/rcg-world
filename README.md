@@ -66,6 +66,11 @@ Handy dev URLs: `/?scene=Gallery`, `/?scene=Match&arena=quadra&mode=battle8&bots
 
 ## Deploy
 
+Live at **https://games.rapha-marques.com/visconde-battle/** (the Rapha Marques Game Studio hub
+proxies that path to the `visconde-battle` Netlify site), with the game server on Fly.io at
+`wss://visconde-battle.fly.dev`. The client builds with relative asset paths, so it works both
+under that path and at the root of its own site.
+
 **Game server** (needs a host that keeps WebSockets open; Netlify cannot):
 
 ```bash
