@@ -31,6 +31,10 @@ export class Hud {
     this.chatInput.addEventListener("keyup", (e) => e.stopPropagation());
   }
 
+  onPromptClick(fn: () => void): void {
+    this.prompt.addEventListener("click", fn);
+  }
+
   get typing(): boolean {
     return document.activeElement === this.chatInput;
   }

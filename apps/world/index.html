@@ -24,7 +24,7 @@
       #status[data-s="connecting"] .dot, #status[data-s="reconnecting"] .dot { background: #f2c230; }
       #status[data-s="offline"] .dot { background: #e5483e; }
       #status button { margin-top: 6px; font-size: 8px; padding: 4px 6px; background: #3a2e58; color: var(--ink); border: 2px solid var(--edge); cursor: pointer; display: block; width: 100%; }
-      #prompt { position: absolute; bottom: 30%; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 11px; line-height: 1.7; text-align: center; pointer-events: none; }
+      #prompt { position: absolute; bottom: 30%; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 11px; line-height: 1.7; text-align: center; cursor: pointer; }
       #prompt small { display: block; font-size: 8px; color: var(--mute); }
       #prompt kbd { color: var(--hi); font-family: inherit; }
       #toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 10px; line-height: 1.6; max-width: 70vw; text-align: center; pointer-events: none; transition: opacity .4s; }
@@ -35,6 +35,7 @@
       #chat-log .sys { color: var(--mute); }
       #chat-input { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px 10px; font-size: 9px; color: var(--ink); background: #0c0816d0; border: 3px solid var(--edge); outline: none; }
       #chat-input:focus { border-color: var(--hi); }
+      @media (max-width: 700px) { #help { display: none; } #chat { width: calc(100vw - 24px); } #status { font-size: 7px; } }
       #help { position: absolute; right: 12px; bottom: 12px; font-size: 8px; line-height: 1.9; color: var(--mute); text-align: right; text-shadow: 1px 1px 0 var(--edge); pointer-events: none; }
 
       /* Picker */
@@ -79,7 +80,7 @@
         <div id="chat-log" aria-live="polite"></div>
         <input id="chat-input" type="text" maxlength="140" autocomplete="off" placeholder="Enter para conversar" />
       </div>
-      <div id="help">WASD / setas: andar<br />E ou espaço: interagir<br />Enter: conversar</div>
+      <div id="help">WASD, setas ou clique: andar<br />E, espaço ou clique no aviso: interagir<br />Enter: conversar</div>
     </div>
     <div id="picker" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>

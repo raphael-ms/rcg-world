@@ -56,6 +56,8 @@ export class WorldScene extends Phaser.Scene {
   private sendAcc = 0;
   private playing: GameId | null = null;
   private unsubs: (() => void)[] = [];
+  /** Where a tap or click asked to walk to. */
+  private target: { x: number; y: number; stuck: number } | null = null;
 
   constructor() {
     super("World");
@@ -85,7 +87,12 @@ export class WorldScene extends Phaser.Scene {
         this.interact();
       }
     });
-    this.input.on("pointerdown", () => hud.chatInput.blur());
+    this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
+      hud.chatInput.blur();
+      if (this.busy || this.traveling) return;
+      this.target = { x: ptr.worldX, y: ptr.worldY + 4, stuck: 0 };
+    });
+    hud.onPromptClick(() => !this.busy && this.interact());
 
     // me, until the server says otherwise
     const id = client.id ?? "me";
@@ -255,7 +262,7 @@ export class WorldScene extends Phaser.Scene {
           h = r.h;
           const door = doorTiles("plaza").find((d) => d.tx >= r.x && d.tx < r.x + r.w && d.ty === r.y + r.h - 1)!;
           doorTx = door.tx - r.x;
-          this.addDoorLabel(r.area, (r.x + r.w / 2) * TILE, r.y * TILE - (ch === "A" ? 44 : 40));
+          this.addDoorLabel(r.area, (r.x + r.w / 2) * TILE, r.y * TILE + 22);
         }
         const key = objectTexture(this, a.theme, ch, w, h, doorTx);
         if (!key) continue;
@@ -365,6 +372,7 @@ export class WorldScene extends Phaser.Scene {
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       const mine = this.roster.get(this.me.info.id);
       if (mine) Object.assign(mine, { area, x, y });
+      this.target = null;
       this.buildArea(area);
       this.me.teleport(x, y, area === "plaza" ? "down" : "up");
       this.lastSent = "";
@@ -437,6 +445,17 @@ export class WorldScene extends Phaser.Scene {
       if (K.up!.isDown || K.w!.isDown) dy -= 1;
       if (K.down!.isDown || K.s!.isDown) dy += 1;
     }
+    if (dx !== 0 || dy !== 0) this.target = null;
+    else if (this.target && !this.busy && !this.traveling && !hud.typing) {
+      const tx = this.target.x - this.me.x;
+      const ty = this.target.y - this.me.y;
+      if (Math.hypot(tx, ty) < 3 || this.target.stuck > 250) this.target = null;
+      else {
+        // walk one axis at a time when close to lined up, so paths along lanes look natural
+        dx = Math.abs(tx) > 2 ? Math.sign(tx) : 0;
+        dy = Math.abs(ty) > 2 ? Math.sign(ty) : 0;
+      }
+    }
     const moving = dx !== 0 || dy !== 0;
     let dir: Dir = this.me.dir;
     if (moving) {
@@ -448,6 +467,7 @@ export class WorldScene extends Phaser.Scene {
       // on a diagonal, keep facing whichever of the two ways you already faced
       if (horiz && vert) dir = this.me.dir === horiz || this.me.dir === vert ? this.me.dir : horiz;
       else dir = horiz ?? vert ?? dir;
+      if (this.target) this.target.stuck = Math.hypot(p.x - this.me.x, p.y - this.me.y) < 0.2 ? this.target.stuck + deltaMs : 0;
       this.me.setPose(p.x, p.y, dir, true);
     } else if (this.me.moving) {
       this.me.setPose(this.me.x, this.me.y, dir, false);
