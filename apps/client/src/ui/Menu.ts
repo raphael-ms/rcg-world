@@ -13,9 +13,11 @@ export interface MenuItem {
 
 /** A vertical list of options driven by MenuInput actions. */
 export class Menu {
-  private rows: Phaser.GameObjects.Text[] = [];
-  private cursor: Phaser.GameObjects.Text;
+  rows: Phaser.GameObjects.Text[] = [];
+  cursor: Phaser.GameObjects.Text;
   index = 0;
+  /** When false the menu is drawn without a highlighted row (focus is elsewhere). */
+  active = true;
 
   constructor(
     private scene: Phaser.Scene,
@@ -49,13 +51,18 @@ export class Menu {
     this.render();
   }
 
+  destroy(): void {
+    for (const r of this.rows) r.destroy();
+    this.cursor.destroy();
+  }
+
   render(): void {
     this.items.forEach((item, i) => {
       const enabled = item.enabled?.() ?? true;
       const value = item.value ? `  < ${item.value()} >` : "";
-      this.rows[i]!.setText(pixelSafe(item.label + value)).setColor(!enabled ? "#555066" : i === this.index ? COLORS.gold : COLORS.text);
+      this.rows[i]!.setText(pixelSafe(item.label + value)).setColor(!enabled ? "#555066" : i === this.index && this.active ? COLORS.gold : COLORS.text);
     });
-    this.cursor.setY(this.y + this.index * this.spacing);
+    this.cursor.setY(this.y + this.index * this.spacing).setVisible(this.active);
     void this.x;
   }
 }
