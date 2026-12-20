@@ -23,7 +23,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     this.add.text(0, 0, "", { fontFamily: FONT }); // warm the font
-    const next = new URLSearchParams(location.search).get("scene") ?? "Gallery";
+    const next = new URLSearchParams(location.search).get("scene") ?? "Title";
     this.scene.start(next);
   }
 }

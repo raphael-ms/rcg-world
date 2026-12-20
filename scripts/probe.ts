@@ -13,6 +13,7 @@ for (const spec of keys.split(",").filter(Boolean)) {
   await page.keyboard.down(code!);
   await page.waitForTimeout(Number(ms ?? 100));
   await page.keyboard.up(code!);
+  await page.waitForTimeout(60);
 }
 console.log(JSON.stringify(await page.evaluate(expr), null, 1));
 await browser.close();
