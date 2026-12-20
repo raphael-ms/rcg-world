@@ -1,0 +1,12 @@
+# Alternative to Fly.io: the game server as a Render web service (Docker).
+services:
+  - type: web
+    name: visconde-battle-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon # Render has no South American region; Fly.io (gru) gives lower ping
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        sync: false
