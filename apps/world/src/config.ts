@@ -1,4 +1,4 @@
-import type { GameId } from "@vb/world-shared";
+import { WORLD_PATH, type GameId } from "@vb/world-shared";
 
 /** The hub every game lives under. Off the hub (dev, previews) links point at it. */
 const HUB = "https://games.rapha-marques.com";
@@ -21,8 +21,15 @@ export const GAMES: Record<GameId, GameLink> = {
   battle: { title: "Visconde Battle", blurb: "Bombas e caos na arena", url: battleUrl || hubUrl("/visconde-battle/"), ready: !!battleUrl },
 };
 
-/** The world server (Colyseus). Set VITE_WORLD_SERVER for production builds. */
-export const SERVER_URL = (import.meta.env.VITE_WORLD_SERVER as string | undefined) || `${location.protocol}//${location.hostname}:2567`;
+/**
+ * The game server's WebSocket URL, the same VITE_SERVER_URL as the Visconde Battle client
+ * (for example wss://visconde-battle.fly.dev). The world lives on its /world path.
+ */
+export function worldSocketUrl(): string {
+  const env = (import.meta.env.VITE_SERVER_URL as string | undefined)?.replace(/\/+$/, "");
+  const base = env || `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:2567`;
+  return base + WORLD_PATH;
+}
 
 /** Orla's shared avatar gallery, always same-origin through a proxy (see netlify.toml). */
 export const ORLA_AVATARS_API = "/orla/api/avatars";

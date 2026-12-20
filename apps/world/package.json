@@ -13,8 +13,6 @@
   "dependencies": {
     "@vb/data": "workspace:*",
     "@vb/world-shared": "workspace:*",
-    "@colyseus/schema": "^5.0.53",
-    "@colyseus/sdk": "~0.18.10",
     "@fontsource/press-start-2p": "^5.3.1",
     "phaser": "~3.90.0"
   },
