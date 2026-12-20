@@ -190,6 +190,10 @@ export class WorldClient {
     this.send("look", { name, look });
   }
 
+  typing(on: boolean): void {
+    this.send("typing", { on });
+  }
+
   emote(e: number): void {
     this.send("emote", { e });
   }

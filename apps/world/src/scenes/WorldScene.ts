@@ -102,6 +102,7 @@ export class WorldScene extends Phaser.Scene {
     });
     hud.onPromptClick(() => !this.busy && this.interact());
     hud.onEmote((i) => !this.busy && this.emote(i));
+    hud.onTypingChange((on) => client.typing(on));
 
     // me, until the server says otherwise
     const id = client.id ?? "me";
@@ -198,6 +199,9 @@ export class WorldScene extends Phaser.Scene {
           who.emote(EMOTES[e]!);
           sfx.emote();
         }
+      }),
+      on("typing", ({ id, area, on }) => {
+        if (area === this.area) this.people.get(id)?.setTyping(on);
       }),
       on("notice", ({ area, text }) => {
         if (area === this.area) hud.system(text);
