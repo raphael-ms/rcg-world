@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+coverage/
+playwright-report/
+test-results/
+.netlify/
+.vite/
+.claude/settings.local.json
