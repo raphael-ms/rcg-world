@@ -12,7 +12,7 @@ A small online world where the group walks around and chats, and each building i
 
 ```bash
 pnpm install
-pnpm dev:server   # world server on :2567
+pnpm dev:server   # game server on :2567 (battle rooms, and the world on /world)
 pnpm dev:world    # world client on http://localhost:5180
 ```
 
@@ -24,11 +24,11 @@ In dev, `/orla/*` is proxied to Orla's live site, so the extras gallery is the r
 
 | Part | Where | What |
 | --- | --- | --- |
-| Maps, collision, protocol | `packages/world` | ASCII maps, doors, spawn points, look and chat validation, shared by client and server. Tested with Vitest. |
-| World room | `apps/server/src/world/WorldRoom.ts` | Colyseus room. Clients move themselves; the server checks speed, walls and doors, cleans and rate-limits chat, keeps chat history per area. |
+| Maps, collision, protocol | `packages/world` | ASCII maps, doors, spawn points, look and chat validation, the `{ t, d }` messages. Shared by client and server, tested with Vitest. |
+| World | `apps/server/src/world/World.ts` | Runs inside the game server, on the `/world` WebSocket path. Clients move themselves; the world checks speed, walls and doors, cleans and rate-limits chat, and keeps chat history per area. |
 | Client | `apps/world` | Vite + Phaser. Picker and builder (DOM), world scene, HUD. Remote players are drawn 150 ms in the past and interpolated. |
 
-The game server is the same `apps/server` that milestone 4 will extend with battle rooms, so one deployment serves both.
+**Seats.** Each browser keeps a random device id. If its connection drops, its seat stays in the world for 20 s, and rejoining from the same browser (a reconnect, a refresh, a second tab) takes that seat back, in the same room and spot. Each crew member can be online only once.
 
 ### Edit the maps
 
@@ -42,34 +42,11 @@ Every area is an ASCII grid in `packages/world/src/maps.ts`, with a legend at th
 
 ## Deploy
 
-The client is a static site on Netlify, served at `games.rapha-marques.com/world/` like the other games. The server needs a host that keeps WebSockets open, which Netlify can't do.
+The world needs nothing new on the server side: it is part of the game server (`fly.toml`, `render.yaml`, `Dockerfile`; see the README). The world client is one more static Netlify site, served at `games.rapha-marques.com/world/` like the other games.
 
-### 1. The server (pick one)
-
-**Fly.io, São Paulo (recommended).** Low ping from Macaé and always on, at about US$2–5 a month. It is also where the handover plans to host Visconde Battle's online rooms.
-
-```bash
-brew install flyctl
-fly auth login
-fly launch --no-deploy --copy-config --name <a-unique-name>   # keeps fly.toml (region gru)
-fly deploy
-fly scale count 1    # exactly one machine: the world lives in its memory
-```
-
-**Render, free.** No new account if you already use Render for Orla's party server. Render dashboard → New → Blueprint → this repo (`render.yaml`). It sleeps after 15 minutes idle and takes about a minute to wake; the client shows "Conectando…" meanwhile.
-
-Check it with `curl https://<server>/health` → `{"ok":true}`.
-
-### 2. The client on Netlify
-
-1. Push this repo to GitHub.
-2. Netlify → Add new site → Import from Git → this repo. Set **Base directory** to `apps/world`; the rest comes from `apps/world/netlify.toml`.
-3. Site configuration → Environment variables: `VITE_WORLD_SERVER = https://<server>` (from step 1). When Visconde Battle is online, also set `VITE_BATTLE_URL` to its address to open the arcade cabinets.
-4. Deploy. On its own URL (`<site>.netlify.app`) the world already works.
-
-### 3. Put it on games.rapha-marques.com
-
-In the hub project (`~/personal/games/netlify.toml`), add a block next to Orla's and Traffic Lights', then deploy the hub:
+1. **Server.** Deploy the game server as in the README. In `ALLOWED_ORIGINS`, list every page that may connect: the battle site, the world site and the hub, for example `https://<battle-site>.netlify.app,https://<world-site>.netlify.app,https://games.rapha-marques.com`. With `fly.toml` the machine stops when nobody is connected; the first visitor waits a few seconds while it starts, and the client shows "Conectando…".
+2. **World site.** Netlify → Add new site → Import from Git → this repository, with **Base directory** `apps/world` (the rest comes from `apps/world/netlify.toml`). Environment variables: `VITE_SERVER_URL = wss://<your-fly-app>.fly.dev`, the same as the battle client. Once Visconde Battle is online, also set `VITE_BATTLE_URL` to its address, so the arena's cabinets open it instead of saying "em breve".
+3. **Hub.** In `~/personal/games/netlify.toml`, next to Orla's and Traffic Lights' blocks, add the block below and deploy the hub. Behind the hub the world reaches Orla's avatar gallery through the hub's own `/orla/*` proxy, so Orla needs no CORS change. Consider a "Praça do Visconde" card on `site/index.html`, or making the world the hub's front door.
 
 ```toml
 [[edge_functions]]
@@ -78,13 +55,11 @@ In the hub project (`~/personal/games/netlify.toml`), add a block next to Orla's
 
 [[redirects]]
   from = "/world/*"
-  to = "https://<site>.netlify.app/:splat"
+  to = "https://<world-site>.netlify.app/:splat"
   status = 200
   force = true
 ```
 
-Behind the hub, the world reaches Orla's avatar gallery through the hub's own `/orla/*` proxy (same origin, so no CORS changes are needed in Orla). Consider adding a "Praça do Visconde" card to `site/index.html`, or making the world the hub's front door.
-
 ### Privacy
 
-As with the game, the crew are real friends: the world is `noindex`, and it is meant to be shared by link. Anyone with the link can join and chat; there are no accounts.
+As with the game, the crew are real friends: the world is `noindex` and meant to be shared by link. Anyone with the link can join and chat; there are no accounts.

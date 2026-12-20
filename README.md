@@ -24,6 +24,19 @@ Open the client, pick **JOGO LOCAL** for offline play with bots and shared keybo
 
 Esc pauses an offline match.
 
+## Praça do Visconde (the open world)
+
+A small online world to walk around and chat in, as one of the crew or as an extra shared with
+Orla's avatar gallery. Each building is a room that leads into a game: Orla's Christmas Eve,
+Traffic Lights and Visconde Battle. It runs on the same game server, on the `/world` path.
+
+```bash
+pnpm dev:server      # game server (battle rooms and the world)
+pnpm dev:world       # world client on http://localhost:5180
+```
+
+See `docs/WORLD.md` for how it works, how to edit the maps and how to deploy it.
+
 ## Layout
 
 ```
@@ -31,8 +44,10 @@ packages/data      characters, arenas, balance numbers (every tunable value is i
 packages/sim       the rules: pure, deterministic TypeScript shared by client and server
 packages/ai        CPU bots (danger map, escape, attack; easy/normal/hard)
 packages/protocol  client/server messages
+packages/world     the open world: ASCII maps, collision, doors, world messages
 apps/client        Vite + Phaser 3: scenes, rendering, input, audio, net client
-apps/server        Node WebSocket server running the sim at 60 ticks/s, 20 snapshots/s
+apps/server        Node WebSocket server running the sim at 60 ticks/s, 20 snapshots/s, and the world
+apps/world         Vite + Phaser 3: the open world client
 scripts            atlas and placeholder art generators, dev helpers
 ```
 
@@ -55,7 +70,7 @@ Handy dev URLs: `/?scene=Gallery`, `/?scene=Match&arena=quadra&mode=battle8&bots
 
 ```bash
 fly launch --copy-config --no-deploy   # once; keeps fly.toml (region gru, São Paulo)
-fly secrets set ALLOWED_ORIGINS=https://<your-site>.netlify.app
+fly secrets set ALLOWED_ORIGINS=https://<your-site>.netlify.app,https://<world-site>.netlify.app,https://games.rapha-marques.com
 fly deploy
 ```
 
@@ -63,3 +78,6 @@ fly deploy
 
 **Client** on Netlify: connect the repository (`netlify.toml` has the build settings) and set the
 environment variable `VITE_SERVER_URL=wss://<your-fly-app>.fly.dev`, then deploy.
+
+**World client** on Netlify: a second site from the same repository with base directory
+`apps/world` (`apps/world/netlify.toml`) and the same `VITE_SERVER_URL`. Details in `docs/WORLD.md`.
