@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { sfx } from "../audio/sfx.ts";
+import { saoPauloHour, skyAt } from "../gfx/daylight.ts";
 import { characterById, type CharacterId } from "@vb/data";
 import {
   AREAS,
@@ -112,6 +113,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.listen();
     this.scale.on("resize", () => this.fitCamera());
+    this.time.addEvent({ delay: 60_000, loop: true, callback: () => this.applySky() });
     document.addEventListener("visibilitychange", this.onVisible);
     this.events.once("shutdown", () => {
       this.unsubs.forEach((u) => u());
@@ -312,8 +314,53 @@ export class WorldScene extends Phaser.Scene {
         this.areaObjects.push(img);
       }
     }
+    if (a.theme === "outdoor") this.buildNight(width * TILE, height * TILE);
     this.syncPeople();
     this.fitCamera();
+  }
+
+  private shade: Phaser.GameObjects.Rectangle | null = null;
+  private glows: Phaser.GameObjects.Image[] = [];
+
+  /** The plaza's night: a tint over the ground and sprites (names stay on top), and lamp glows. */
+  private buildNight(w: number, h: number): void {
+    if (!this.textures.exists("glow")) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const g = c.getContext("2d")!;
+      const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grad.addColorStop(0, "rgba(255,214,140,0.9)");
+      grad.addColorStop(0.35, "rgba(255,190,110,0.35)");
+      grad.addColorStop(1, "rgba(255,170,90,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      this.textures.addCanvas("glow", c);
+    }
+    // under name tags (100_000 + y) and bubbles, over everything standing in the plaza
+    this.shade = this.add.rectangle(0, 0, w, h, 0x000000, 0).setOrigin(0, 0).setDepth(90_000);
+    this.areaObjects.push(this.shade);
+    this.glows = [];
+    const a = AREAS[this.area];
+    const { width, height } = areaSize(a);
+    for (let ty = 0; ty < height; ty++) {
+      for (let tx = 0; tx < width; tx++) {
+        if (tileAt(a, tx, ty) !== "l") continue;
+        // the lamp's head sits 34px above the bottom of its tile
+        const head = this.add.image(tx * TILE + 12, (ty + 1) * TILE - 37, "glow").setScale(0.6).setDepth(90_001).setBlendMode(Phaser.BlendModes.ADD);
+        const pool = this.add.image(tx * TILE + 12, (ty + 1) * TILE + 4, "glow").setScale(1.1, 0.55).setDepth(90_001).setBlendMode(Phaser.BlendModes.ADD);
+        this.glows.push(head, pool);
+        this.areaObjects.push(head, pool);
+      }
+    }
+    this.applySky();
+  }
+
+  private applySky(): void {
+    if (!this.shade || !this.shade.active) return;
+    const sky = skyAt(saoPauloHour());
+    this.shade.setFillStyle(sky.color, sky.alpha);
+    // glows come in pairs: the lamp's head, then the pool of light under it
+    this.glows.forEach((g, i) => g.setAlpha(sky.lamps * (i % 2 ? 0.5 : 0.6)).setVisible(sky.lamps > 0.02));
   }
 
   private flood(id: AreaId, sx: number, sy: number, ch: string): { tx: number; ty: number }[] {
