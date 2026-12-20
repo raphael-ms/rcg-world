@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Praça do Visconde</title>
     <style>
@@ -29,7 +29,7 @@
       #who { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow-y: auto; min-width: 180px; }
       #who li { padding: 4px 0; border-top: 1px solid rgba(255,255,255,.12); }
       #who b { display: block; font-weight: normal; color: var(--ink); }
-      #who span { display: block; opacity: .7; font-size: 8px; margin-top: 2px; }
+      #who span { display: block; opacity: .7; font-size: .85em; margin-top: 2px; }
       #status button { margin-top: 6px; font-size: 8px; padding: 4px 6px; background: #3a2e58; color: var(--ink); border: 2px solid var(--edge); cursor: pointer; display: block; width: 100%; }
       #prompt { position: absolute; bottom: 30%; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 11px; line-height: 1.7; text-align: center; cursor: pointer; }
       #prompt small { display: block; font-size: 8px; color: var(--mute); }
@@ -45,7 +45,13 @@
       #emotes button { font: 14px/1 system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif; padding: 4px 6px; background: #0c0816d0; border: 2px solid var(--edge); cursor: pointer; pointer-events: auto; }
       #emotes button:hover { border-color: var(--hi); }
       #chat-input:focus { border-color: var(--hi); }
-      @media (max-width: 700px) { #help { display: none; } #chat { width: calc(100vw - 24px); } #status { font-size: 7px; } }
+      @media (max-width: 700px) {
+        #help { display: none; }
+        #chat { width: calc(100vw - 24px); }
+        #status { font-size: 7px; }
+        #banner { top: 58px; font-size: 10px; padding: 8px 12px; }
+        #toast { top: 104px; max-width: calc(100vw - 32px); font-size: 8px; }
+      }
       #help { position: absolute; right: 12px; bottom: 12px; font-size: 8px; line-height: 1.9; color: var(--mute); text-align: right; text-shadow: 1px 1px 0 var(--edge); pointer-events: none; }
 
       /* Picker */
