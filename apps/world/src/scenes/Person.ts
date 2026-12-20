@@ -33,6 +33,8 @@ export class Person {
   y: number;
   dir: Dir;
   moving = false;
+  /** Raises the name tag when it would overlap a neighbour's. */
+  lift = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -144,8 +146,8 @@ export class Person {
     } else {
       this.idle();
     }
-    this.tag.setPosition(x, y - 30).setDepth(100_000 + y);
-    this.bubble?.setPosition(x, y - 30 - this.tag.height - 2).setDepth(200_000 + y);
+    this.tag.setPosition(x, y - 30 - this.lift).setDepth(100_000 + y);
+    this.bubble?.setPosition(x, y - 30 - this.lift - this.tag.height - 2).setDepth(200_000 + y);
   }
 
   say(text: string): void {
@@ -163,6 +165,17 @@ export class Person {
     label.setPosition(0, -6);
     this.bubble = this.scene.add.container(0, 0, [g, label]);
     this.bubbleUntil = performance.now() + WORLD.bubbleMs + text.length * 40;
+    this.draw();
+  }
+
+  /** The name tag's box, for spotting overlaps. */
+  tagBox(): { x: number; y: number; w: number; h: number } {
+    return { x: this.x, y: this.y, w: this.tag.width, h: this.tag.height };
+  }
+
+  setLift(lift: number): void {
+    if (lift === this.lift) return;
+    this.lift = lift;
     this.draw();
   }
 

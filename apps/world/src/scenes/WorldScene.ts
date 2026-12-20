@@ -480,5 +480,24 @@ export class WorldScene extends Phaser.Scene {
     const now = performance.now();
     this.me.update(now);
     for (const p of this.people.values()) p.update(now);
+    this.unstackTags();
+  }
+
+  /** Lift name tags that would sit on top of each other, nearest the camera first. */
+  private unstackTags(): void {
+    const all = [this.me, ...this.people.values()].sort((a, b) => b.y - a.y);
+    const placed: { x: number; top: number; w: number; h: number }[] = [];
+    for (const p of all) {
+      const t = p.tagBox();
+      let lift = 0;
+      for (let tries = 0; tries < 6; tries++) {
+        const top = t.y - 30 - lift - t.h;
+        const hit = placed.find((q) => Math.abs(q.x - t.x) < (q.w + t.w) / 2 + 2 && top < q.top + q.h && q.top < top + t.h);
+        if (!hit) break;
+        lift = t.y - 30 - (hit.top - 1);
+      }
+      placed.push({ x: t.x, top: t.y - 30 - lift - t.h, w: t.w, h: t.h });
+      p.setLift(Math.max(0, lift));
+    }
   }
 }
