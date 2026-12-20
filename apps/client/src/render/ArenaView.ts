@@ -142,6 +142,8 @@ export class ArenaView {
     this.syncBlasts(state);
     this.syncGimmicks(state);
     this.syncPlayers(state, override);
+    // Containers draw children in list order, so keep the list sorted by depth.
+    this.container.sort("depth");
   }
 
   private syncItems(state: GameState): void {
