@@ -13,3 +13,4 @@ test-results/
 apps/client/public/assets/gen/
 .vitest/
 apps/world/public/assets/gen/
+.tmp/
