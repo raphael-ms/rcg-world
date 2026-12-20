@@ -1,9 +1,9 @@
-# The open world client, as its own Netlify site (base directory: apps/world).
+# The open world client, as its own Netlify site (built from the repo root, package apps/world).
 # games.rapha-marques.com proxies /world/* to it, next to /orla/ and /traffic-lights/.
 # Set VITE_WORLD_SERVER in the site's environment to the world server's URL.
 [build]
-  command = "cd ../.. && corepack enable && pnpm install --frozen-lockfile && pnpm --filter @vb/world build"
-  publish = "dist"
+  command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @vb/world build"
+  publish = "apps/world/dist"
 
 [build.environment]
   NODE_VERSION = "22"
