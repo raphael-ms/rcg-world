@@ -260,6 +260,12 @@ importers:
       '@fontsource/press-start-2p':
         specifier: ^5.3.1
         version: 5.3.1
+      '@vb/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@vb/world-shared':
+        specifier: workspace:*
+        version: link:../../packages/world
       phaser:
         specifier: ~3.90.0
         version: 3.90.0
