@@ -1,0 +1,61 @@
+import Phaser from "phaser";
+import { COLORS, pixelSafe, text } from "./text.ts";
+import type { MenuAction } from "./MenuInput.ts";
+
+export interface MenuItem {
+  label: string;
+  /** Current value shown after the label; items with a value change with left/right. */
+  value?: () => string;
+  change?: (dir: -1 | 1) => void;
+  select?: () => void;
+  enabled?: () => boolean;
+}
+
+/** A vertical list of options driven by MenuInput actions. */
+export class Menu {
+  private rows: Phaser.GameObjects.Text[] = [];
+  private cursor: Phaser.GameObjects.Text;
+  index = 0;
+
+  constructor(
+    private scene: Phaser.Scene,
+    private x: number,
+    private y: number,
+    private items: MenuItem[],
+    private spacing = 14,
+  ) {
+    items.forEach((_, i) => this.rows.push(text(scene, x, y + i * spacing, "")));
+    this.cursor = text(scene, x - 12, y, ">", { color: COLORS.gold });
+    this.render();
+  }
+
+  handle(actions: Set<MenuAction>): void {
+    const n = this.items.length;
+    const move = (d: number) => {
+      for (let k = 0; k < n; k++) {
+        this.index = (this.index + d + n) % n;
+        if (this.items[this.index]!.enabled?.() ?? true) break;
+      }
+    };
+    if (actions.has("up")) move(-1);
+    if (actions.has("down")) move(1);
+    const item = this.items[this.index]!;
+    if (actions.has("left")) item.change?.(-1);
+    if (actions.has("right")) item.change?.(1);
+    if (actions.has("confirm")) {
+      if (item.select) item.select();
+      else item.change?.(1);
+    }
+    this.render();
+  }
+
+  render(): void {
+    this.items.forEach((item, i) => {
+      const enabled = item.enabled?.() ?? true;
+      const value = item.value ? `  < ${item.value()} >` : "";
+      this.rows[i]!.setText(pixelSafe(item.label + value)).setColor(!enabled ? "#555066" : i === this.index ? COLORS.gold : COLORS.text);
+    });
+    this.cursor.setY(this.y + this.index * this.spacing);
+    void this.x;
+  }
+}
