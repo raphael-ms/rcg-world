@@ -1,0 +1,28 @@
+import "@fontsource/press-start-2p/400.css";
+import "@fontsource/pixelify-sans/400.css";
+import Phaser from "phaser";
+import { BootScene } from "./scenes/BootScene.ts";
+import { GalleryScene } from "./scenes/GalleryScene.ts";
+import { VIEW, installIntegerScaling, integerZoom } from "./view.ts";
+
+async function start() {
+  await Promise.all([document.fonts.load('8px "Press Start 2P"'), document.fonts.load('16px "Pixelify Sans"')]).catch(() => {});
+  const { width, height } = VIEW.standard;
+  const game = new Phaser.Game({
+    type: Phaser.WEBGL,
+    parent: "game",
+    width,
+    height,
+    zoom: integerZoom(width, height),
+    pixelArt: true,
+    roundPixels: true,
+    backgroundColor: "#14101f",
+    scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
+    input: { gamepad: true },
+    scene: [BootScene, GalleryScene],
+  });
+  installIntegerScaling(game);
+  (window as unknown as { game: Phaser.Game }).game = game;
+}
+
+void start();
