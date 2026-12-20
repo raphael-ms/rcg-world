@@ -7,6 +7,11 @@ A small online world where the group walks around and chats, and each building i
 - **The rooms:** Casa da Orla (the TV launches Orla's Christmas Eve), Central de Tráfego (the control desk launches Traffic Lights) and Arena Visconde (the arcade cabinets launch Visconde Battle, live at games.rapha-marques.com/visconde-battle/). Above each door is the number of people inside.
 - **Chat:** press Enter, type, press Enter. Messages go to everyone in the same area, as a speech bubble and in the chat log. Newcomers see the area's last 30 lines.
 - **Playing:** a game opens in a new tab and your name tag shows "jogando" until you come back to the world's tab.
+- **Playing together:** at the arena's cabinets, E asks the server for the arena's shared Visconde Battle room. The server reuses the arena lobby while it's still open (or opens a new one) and keeps it alive for 90 s, so everyone who presses E lands in the same room (`/visconde-battle/?room=CODE`). The arena's chat announces the code.
+- **Who's online:** click the status box (`online · N pessoas +`) for the list of everyone online and where they are, or which game they're playing.
+- **Emotes:** keys 1–4, or the buttons over the chat, pop 👋 😂 ❤️ 👍 over your head for your area (4 per 4 s).
+- **Sounds:** small synthesized blips for chat, emotes, doors and arrivals. **M** mutes, and the choice is remembered.
+- **Day and night:** the plaza follows São Paulo's clock (warm at dawn and dusk, blue at night with the lamps lit). Rooms are always lit. `?hour=21` previews a time.
 
 ## Run it locally
 
