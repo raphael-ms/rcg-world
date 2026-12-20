@@ -41,6 +41,16 @@ export class Hud {
     this.chatInput.addEventListener("keyup", (e) => e.stopPropagation());
   }
 
+  /** Calls back with true while there's text in a focused chat box, false otherwise. */
+  onTypingChange(fn: (on: boolean) => void): void {
+    let last = false;
+    const check = () => {
+      const on = this.typing && this.chatInput.value.trim().length > 0;
+      if (on !== last) fn((last = on));
+    };
+    for (const ev of ["input", "blur", "focus"]) this.chatInput.addEventListener(ev, () => setTimeout(check));
+  }
+
   onPromptClick(fn: () => void): void {
     this.prompt.addEventListener("click", fn);
   }

@@ -25,6 +25,8 @@ export class Person {
   private tag: Phaser.GameObjects.Text;
   private bubble: Phaser.GameObjects.Container | null = null;
   private bubbleUntil = 0;
+  /** "…" while this person is writing a chat line. */
+  private dots: Phaser.GameObjects.Text | null = null;
   private prefix = "";
   private texture = "";
   private isCrew = false;
@@ -130,7 +132,9 @@ export class Person {
     if (this.bubble && now > this.bubbleUntil) {
       this.bubble.destroy();
       this.bubble = null;
+      this.draw();
     }
+    if (this.dots) this.dots.setText(".".repeat(1 + (Math.floor(now / 320) % 3)).padEnd(3, " "));
   }
 
   private draw(): void {
@@ -148,6 +152,21 @@ export class Person {
     }
     this.tag.setPosition(x, y - 30 - this.lift).setDepth(100_000 + y);
     this.bubble?.setPosition(x, y - 30 - this.lift - this.tag.height - 2).setDepth(200_000 + y);
+    this.dots?.setPosition(x, y - 30 - this.lift - this.tag.height - 2).setDepth(200_000 + y).setVisible(!this.bubble && this.sprite.visible);
+  }
+
+  /** Show or hide the "…" bubble. */
+  setTyping(on: boolean): void {
+    if (on === !!this.dots) return;
+    if (!on) {
+      this.dots?.destroy();
+      this.dots = null;
+      return;
+    }
+    this.dots = this.scene.add
+      .text(0, 0, ".  ", { fontFamily: FONT, fontSize: "6px", color: "#1c1018", backgroundColor: "#fcfcfc", padding: { x: 4, y: 3 }, resolution: textRes() })
+      .setOrigin(0.5, 1);
+    this.draw();
   }
 
   say(text: string): void {
@@ -206,11 +225,13 @@ export class Person {
     this.sprite.setVisible(v);
     this.tag.setVisible(v);
     this.bubble?.setVisible(v);
+    this.dots?.setVisible(v && !this.bubble);
   }
 
   destroy(): void {
     this.sprite.destroy();
     this.tag.destroy();
     this.bubble?.destroy();
+    this.dots?.destroy();
   }
 }

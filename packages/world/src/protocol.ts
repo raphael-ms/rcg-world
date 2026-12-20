@@ -136,6 +136,8 @@ export interface ClientMessages {
   battle: Record<string, never>;
   /** A quick emote over my head, by its index in EMOTES. */
   emote: { e: number };
+  /** I started or stopped writing a chat line. */
+  typing: { on: boolean };
 }
 
 /** Messages the server sends. */
@@ -154,6 +156,8 @@ export interface ServerMessages {
   notice: { area: AreaId; text: string };
   /** Someone in an area emoted (never sent back to the one who did). */
   emote: { id: string; area: AreaId; e: number };
+  /** Someone in an area started or stopped writing (never sent back to them). */
+  typing: { id: string; area: AreaId; on: boolean };
 }
 
 /** Why a join was refused. */
