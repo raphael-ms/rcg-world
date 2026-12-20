@@ -4,111 +4,113 @@ import { Pix, registerSheet } from "./pix.ts";
 import type { PalKey } from "./palette.ts";
 
 /**
- * Extras: people from Orla's avatar builder, drawn in her style (16 px wide body,
- * dark outline) but walking in 4 directions. Frames are 24×32 like the crew, in
- * the same rows (down, up, left, right) and the same 4-frame walk cycle
+ * Extras: people from Orla's avatar builder, with every option she offers, but
+ * drawn in the crew's chibi proportions (big head, short body, dark outline) so
+ * they stand next to the Visconde crew naturally. Frames are 24×32 like the
+ * crew, in the same rows (down, up, left, right) and the same 4-frame walk
  * (stand, step A, stand, step B), with the feet on the bottom rows.
  */
 export const FRAME = { w: 24, h: 32 } as const;
-const OX = 4; // body is 16 px wide, centred
-const OY = 5;
 
 type View = "down" | "up" | "right";
 
 function person(look: CustomParts, view: View, step: 0 | 1 | 2 | 3): Pix {
   const p = new Pix(FRAME.w, FRAME.h);
-  const body = new Pix(16, 27);
   const shirt = look.shirt as PalKey;
   const hair = look.hair as PalKey;
   const skin = look.skin as PalKey;
   const pants = look.pants as PalKey;
-  const stepping = step === 1 || step === 3;
-  const bob = stepping ? 1 : 0;
-  const y0 = 1 + bob;
+  const shade: PalKey = skin === "skin" ? "skinMid" : skin === "skinMid" ? "skinDark" : "darkWood";
+  const style = look.style;
+  const side = view === "right";
+  const lUp = step === 1 ? 1 : 0;
+  const rUp = step === 3 ? 1 : 0;
+  const swing = step === 1 ? 1 : step === 3 ? -1 : 0;
 
-  // legs and shoes
-  if (view === "right") {
-    const fwd = step === 1 ? 2 : step === 3 ? -2 : 0;
-    body.rect(6 - fwd / 2, 18, 3, 6, pants).rect(7 + fwd / 2, 18, 3, 6, pants);
-    body.rect(6 - fwd / 2, 24, 4, 1, "black").rect(7 + fwd / 2, 24, 4, 1, "black");
+  // legs and shoes (feet on rows 29-30, outline on 31)
+  if (side) {
+    const f = step === 1 ? 2 : step === 3 ? -2 : 0;
+    p.rect(9 - f, 25, 4, 4, pants).rect(11 + f, 25, 4, 4, pants);
+    p.rect(9 - f, 29, 5, 2, "black").rect(11 + f, 29, 5, 2, "black");
   } else {
-    const lUp = step === 1 ? 1 : 0;
-    const rUp = step === 3 ? 1 : 0;
-    body.rect(4, 18, 3, 6 - lUp, pants).rect(9, 18, 3, 6 - rUp, pants);
-    body.rect(3, 24 - lUp, 4, 1, "black").rect(9, 24 - rUp, 4, 1, "black");
+    p.rect(7, 25, 4, 4 - lUp, pants).rect(13, 25, 4, 4 - rUp, pants);
+    p.rect(6, 29 - lUp, 5, 2, "black").rect(13, 29 - rUp, 5, 2, "black");
   }
 
   // torso and arms
-  if (view === "right") {
-    body.rect(4, y0 + 9, 8, 9 - bob, shirt);
-    const swing = step === 1 ? 1 : step === 3 ? -1 : 0;
-    body.rect(7 + swing, y0 + 10, 2, 6, shirt).rect(7 + swing, y0 + 16, 2, 1, skin);
+  if (side) {
+    p.rect(8, 17, 9, 8, shirt);
+    p.rect(11 + swing, 18, 3, 5, shirt).rect(11 + swing, 23, 3, 1, skin);
   } else {
-    body.rect(3, y0 + 9, 10, 9 - bob, shirt);
-    const l = step === 1 ? -1 : step === 3 ? 1 : 0;
-    body.rect(2, y0 + 10 + l, 1, 6, shirt).px(2, y0 + 16 + l, skin);
-    body.rect(13, y0 + 10 - l, 1, 6, shirt).px(13, y0 + 16 - l, skin);
+    p.rect(6, 17, 12, 8, shirt);
+    p.rect(4, 18 + swing, 2, 5, shirt).rect(4, 23 + swing, 2, 1, skin);
+    p.rect(18, 18 - swing, 2, 5, shirt).rect(18, 23 - swing, 2, 1, skin);
+    if (view === "down") p.rect(10, 17, 4, 1, shade); // collar shadow
+  }
+
+  // long hair falls behind the shoulders
+  if (style === "long") {
+    if (view === "up") p.rect(4, 8, 16, 13, hair);
+    else if (side) p.rect(4, 7, 6, 13, hair);
+    else p.rect(2, 7, 3, 13, hair).rect(19, 7, 3, 13, hair);
   }
 
   // head
-  body.rect(4, y0 + 1, 8, 7, skin);
-  if (view === "down") {
-    body.px(6, y0 + 4, "black").px(9, y0 + 4, "black");
-    body.rect(7, y0 + 6, 2, 1, "darkRed");
-    body.px(4, y0 + 5, "pink").px(11, y0 + 5, "pink");
-  } else if (view === "right") {
-    body.px(10, y0 + 4, "black").px(11, y0 + 6, "darkRed").px(10, y0 + 5, "pink");
-    body.px(6, y0 + 4, skin === "skin" ? "skinMid" : "skinDark"); // ear
+  if (side) {
+    p.rect(5, 3, 15, 14, skin);
+    p.rect(15, 10, 2, 2, "black").px(15, 10, "white");
+    p.px(18, 14, "darkRed").px(17, 14, "darkRed").rect(16, 13, 2, 1, "pink");
+    p.rect(9, 10, 2, 3, shade); // ear
+  } else {
+    p.rect(4, 3, 16, 14, skin);
+    if (view === "down") {
+      p.rect(8, 10, 2, 2, "black").rect(14, 10, 2, 2, "black").px(8, 10, "white").px(14, 10, "white");
+      p.rect(11, 14, 2, 1, "darkRed");
+      p.rect(5, 13, 2, 1, "pink").rect(17, 13, 2, 1, "pink");
+    }
   }
 
   // hair
-  const style = look.style;
-  if (style !== "bald") {
-    if (view === "up") body.rect(4, y0, 8, 7, hair);
-    else if (view === "right") body.rect(4, y0, 8, 2, hair).rect(4, y0 + 2, 2, 4, hair).px(11, y0 + 2, hair);
-    else body.rect(4, y0, 8, 2, hair).px(4, y0 + 2, hair).px(11, y0 + 2, hair);
-    if (style === "long") {
-      if (view === "up") body.rect(3, y0 + 1, 10, 10, hair);
-      else if (view === "right") body.rect(3, y0 + 1, 3, 9, hair);
-      else body.rect(3, y0 + 1, 1, 9, hair).rect(12, y0 + 1, 1, 9, hair);
-    }
+  if (style === "bald") {
+    if (view === "up") p.rect(4, 9, 16, 3, hair);
+    else if (side) p.rect(5, 9, 4, 3, hair);
+    else p.rect(4, 9, 1, 3, hair).rect(19, 9, 1, 3, hair);
+  } else if (style === "curly") {
+    p.rect(2, 1, 20, 8, hair);
+    for (let x = 2; x < 22; x += 3) p.rect(x, 0, 2, 1, hair);
+    if (view === "up") p.rect(2, 9, 20, 7, hair);
+    else if (side) p.rect(3, 9, 7, 6, hair);
+    else p.rect(2, 9, 3, 5, hair).rect(19, 9, 3, 5, hair);
+    [[5, 2], [9, 4], [14, 2], [18, 4], [7, 6], [16, 6], [3, 8], [20, 8]].forEach(([x, y]) => p.px(x!, y!, "darkWood"));
   } else {
-    if (view === "up") body.rect(4, y0 + 2, 8, 2, hair);
-    else if (view === "right") body.rect(4, y0 + 2, 2, 2, hair);
-    else body.px(4, y0 + 2, hair).px(11, y0 + 2, hair).px(4, y0 + 3, hair).px(11, y0 + 3, hair);
+    // short / long / bun / hat: a cap of hair with locks at the sides
+    if (view === "up") p.rect(4, 2, 16, 15, hair);
+    else if (side) p.rect(5, 2, 15, 5, hair).rect(5, 7, 5, 6, hair).px(19, 7, hair);
+    else p.rect(4, 2, 16, 5, hair).rect(4, 7, 2, 4, hair).rect(18, 7, 2, 4, hair).rect(9, 7, 3, 1, hair);
   }
-  if (style === "curly") {
-    body.rect(3, y0 - 1, 10, 3, hair);
-    for (let x = 3; x < 13; x += 2) body.px(x, y0 - 2, hair);
-    if (view === "up") body.rect(3, y0 + 2, 10, 5, hair);
-    else if (view === "right") body.rect(3, y0 + 2, 3, 4, hair);
-    else body.rect(3, y0 + 2, 1, 3, hair).rect(12, y0 + 2, 1, 3, hair);
-    body.px(5, y0, "darkWood").px(9, y0 - 1, "darkWood").px(11, y0 + 1, "darkWood");
-  }
-  if (style === "bun") body.rect(view === "right" ? 4 : 6, y0 - 2, 4, 2, hair);
+  if (style === "bun") p.rect(side ? 6 : 9, 0, 6, 3, hair).px(side ? 8 : 11, 0, "darkWood");
   if (style === "hat") {
-    body.rect(4, y0 - 1, 8, 2, "red").rect(6, y0 - 2, 5, 1, "red");
-    body.rect(3, y0 + 1, 10, 1, "white");
-    if (view !== "up") body.px(view === "right" ? 3 : 12, y0 - 1, "white");
+    // Orla's Santa hat
+    p.rect(4, 0, 16, 5, "red").rect(3, 5, 18, 2, "white");
+    if (view !== "up") p.rect(side ? 2 : 19, 0, 3, 3, "white");
   }
 
   // glasses and headphones
   if (look.eyes === "glasses") {
-    if (view === "down") body.rect(5, y0 + 3, 3, 2, "lightGrey").rect(8, y0 + 3, 3, 2, "lightGrey").px(6, y0 + 4, "black").px(9, y0 + 4, "black");
-    if (view === "right") body.rect(9, y0 + 3, 3, 2, "lightGrey").px(10, y0 + 4, "black").rect(6, y0 + 3, 3, 1, "lightGrey");
+    if (view === "down") p.rect(7, 9, 4, 4, "lightGrey").rect(13, 9, 4, 4, "lightGrey").rect(11, 10, 2, 1, "lightGrey").rect(8, 10, 2, 2, "black").rect(14, 10, 2, 2, "black").px(8, 10, "white").px(14, 10, "white");
+    if (side) p.rect(14, 9, 4, 4, "lightGrey").rect(15, 10, 2, 2, "black").rect(10, 10, 4, 1, "lightGrey");
   }
   if (look.eyes === "sunglasses") {
-    if (view === "down") body.rect(5, y0 + 3, 6, 2, "black").px(5, y0 + 3, "grey");
-    if (view === "right") body.rect(9, y0 + 3, 3, 2, "black").rect(6, y0 + 3, 3, 1, "black");
+    if (view === "down") p.rect(6, 9, 12, 3, "black").rect(7, 9, 2, 1, "grey").rect(13, 9, 2, 1, "grey");
+    if (side) p.rect(14, 9, 5, 3, "black").rect(10, 10, 4, 1, "black");
   }
   if (look.extra === "headphones") {
-    body.rect(4, y0 - 1, 8, 1, "darkGrey");
-    if (view === "right") body.rect(6, y0 + 2, 2, 4, "red");
-    else body.rect(3, y0 + 2, 1, 4, "red").rect(12, y0 + 2, 1, 4, "red");
+    p.rect(5, 1, 14, 1, "darkGrey");
+    if (side) p.rect(8, 8, 3, 5, "red");
+    else p.rect(2, 8, 2, 5, "red").rect(20, 8, 2, 5, "red");
   }
 
-  body.outline();
-  return p.stamp(body, OX, OY);
+  return p.outline();
 }
 
 /** 16 frames: rows down, up, left, right; 4 walk frames each. */

@@ -181,6 +181,8 @@ function showBuilder(root: HTMLElement, opts: PickOptions, done: (me: Me | null)
   const redraw = () => {
     frames = avatarFrames(parts);
     face.replaceChildren(extraFace(parts));
+    ctx.clearRect(0, 0, 24, 32);
+    frames[[0, 3, 1, 2][Math.floor(tick / 16) % 4]! * 4]!.drawTo(ctx, 0, 0);
   };
   redraw();
 
