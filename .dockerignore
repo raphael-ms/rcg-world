@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+.git
+.claude
+.tmp
+.vitest
+apps/client
+apps/world
+assets
+docs
+scripts

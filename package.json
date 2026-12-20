@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "pnpm --filter @vb/client dev",
     "dev:server": "pnpm --filter @vb/server dev",
+    "dev:world": "pnpm --filter @vb/world dev",
     "build": "pnpm build:atlas && pnpm --filter @vb/client build",
+    "build:world": "pnpm --filter @vb/world build",
     "build:atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-tiles.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck"
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck && pnpm --filter @vb/world typecheck"
   },
   "devDependencies": {
     "@colyseus/sdk": "~0.18.10",

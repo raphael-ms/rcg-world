@@ -1,0 +1,15 @@
+# Render Blueprint for the game server: the free alternative to fly.toml.
+# Render dashboard -> New -> Blueprint -> pick this repo. The free plan sleeps
+# after 15 min idle and takes about a minute to wake; the world client waits.
+services:
+  - type: web
+    name: visconde-server
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "@vb/server..."
+    startCommand: pnpm --filter @vb/server start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
