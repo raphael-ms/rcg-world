@@ -11,10 +11,10 @@
     "build:world": "pnpm --filter @vb/world build",
     "build:atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-tiles.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck && pnpm --filter @vb/world typecheck"
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck && pnpm --filter @vb/world typecheck",
+    "e2e": "playwright test"
   },
   "devDependencies": {
-    "@colyseus/sdk": "~0.18.10",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24.0.0",
     "@types/pngjs": "^6.0.5",

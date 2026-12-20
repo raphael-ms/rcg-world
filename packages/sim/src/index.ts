@@ -5,3 +5,7 @@ export * from "./arena.ts";
 export * from "./movement.ts";
 export * from "./game.ts";
 export * from "./step.ts";
+export * from "./bombs.ts";
+export * from "./items.ts";
+export * from "./round.ts";
+export * from "./gimmicks.ts";

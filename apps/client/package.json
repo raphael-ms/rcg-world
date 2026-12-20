@@ -16,7 +16,8 @@
     "@vb/ai": "workspace:*",
     "@vb/data": "workspace:*",
     "@vb/sim": "workspace:*",
-    "phaser": "~3.90.0"
+    "phaser": "~3.90.0",
+    "@vb/protocol": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.23.16",

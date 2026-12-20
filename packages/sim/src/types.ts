@@ -139,6 +139,8 @@ export interface GimmickState {
   objects: GimmickObject[];
   /** Arena specific flags, such as door state. */
   flag: number;
+  /** Per-player cooldowns (warps), keyed by player id. */
+  cool: Record<number, number>;
 }
 
 export interface GimmickObject {
@@ -164,6 +166,7 @@ export type SimEvent =
   | { type: "playerDied"; player: number }
   | { type: "countdown"; seconds: number }
   | { type: "roundStart"; round: number }
+  | { type: "go" }
   | { type: "suddenDeath" }
   | { type: "blockDropped"; tx: number; ty: number }
   | { type: "warped"; player: number }

@@ -1,4 +1,5 @@
 import type { Command } from "@vb/sim";
+import { options } from "../settings/options.ts";
 
 /** Tracks held keys by KeyboardEvent.code, so left and right Shift can be told apart. */
 export class KeyState {
@@ -6,7 +7,7 @@ export class KeyState {
 
   constructor(target: Window = window) {
     target.addEventListener("keydown", (e) => {
-      if (GAME_KEYS.has(e.code)) e.preventDefault();
+      if (GAME_KEYS.has(e.code) || Object.values(soloKeys()).some((codes: string[]) => codes.includes(e.code))) e.preventDefault();
       this.held.add(e.code);
     });
     target.addEventListener("keyup", (e) => this.held.delete(e.code));
@@ -60,6 +61,11 @@ export const P2_KEYS: KeyLayout = {
   bomb: ["Enter", "NumpadEnter"],
   action: ["ShiftRight"],
 };
+
+/** The solo/online layout, as rebound in the options screen. */
+export function soloKeys(): KeyLayout {
+  return options().keys;
+}
 
 const GAME_KEYS = new Set(
   [SOLO_KEYS, P2_KEYS].flatMap((l) => [...l.up, ...l.down, ...l.left, ...l.right, ...l.bomb, ...l.action]),

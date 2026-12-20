@@ -1,19 +1,28 @@
-# Fly.io app for the game server, in São Paulo for low ping from Macaé.
-#   fly launch --no-deploy --copy-config   (pick a unique app name)
-#   fly deploy
-# Keep exactly one machine: the world lives in that machine's memory.
-app = "visconde-server"
+# Game server on Fly.io, in São Paulo to keep ping low from Macaé.
+# First deploy: fly launch --copy-config --no-deploy, then fly deploy.
+app = "visconde-battle"
 primary_region = "gru"
 
 [build]
-  dockerfile = "apps/server/Dockerfile"
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "2567"
+  # Comma-separated list of client origins allowed to connect, e.g. your Netlify URL.
+  # ALLOWED_ORIGINS = "https://visconde-battle.netlify.app"
 
 [http_service]
-  internal_port = 8080
+  internal_port = 2567
   force_https = true
-  auto_stop_machines = "off"
+  # Rooms live in memory: stop only when nobody is connected, start again on the next visit.
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
 
   [[http_service.checks]]
     grace_period = "10s"
