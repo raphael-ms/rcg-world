@@ -1,0 +1,28 @@
+{
+  "frameWidth": 24,
+  "frameHeight": 32,
+  "framesPerAnimation": 4,
+  "fps": 8,
+  "characterStride": 96,
+  "rows": [
+    { "name": "walk_down", "loop": true },
+    { "name": "walk_up", "loop": true },
+    { "name": "walk_left", "loop": true },
+    { "name": "walk_right", "loop": true },
+    { "name": "bomb", "loop": false },
+    { "name": "victory", "loop": true },
+    { "name": "defeat", "loop": false, "holdLastFrame": true }
+  ],
+  "avatar": { "width": 32, "height": 32, "stride": 64, "states": ["normal", "defeated"] },
+  "characters": [
+    { "index": 0, "id": "calebe", "name": "Calebe", "nickname": "Crad", "color": "#e5483e" },
+    { "index": 1, "id": "rodrigo", "name": "Rodrigo", "nickname": "Digowns", "color": "#f2c230" },
+    { "index": 2, "id": "beto", "name": "Beto", "nickname": "Ryuzaki", "color": "#36c6e0" },
+    { "index": 3, "id": "marcus", "name": "Marcus", "nickname": "SukraN", "color": "#4ccb5a" },
+    { "index": 4, "id": "almerindo", "name": "Almerindo", "nickname": "KhyonN", "color": "#f08a2c" },
+    { "index": 5, "id": "raphael", "name": "Raphael", "nickname": "Strancewise", "color": "#a160e8" },
+    { "index": 6, "id": "arthur", "name": "Arthur", "nickname": "Zarken e Bufallo Animal", "color": "#ff6fae" },
+    { "index": 7, "id": "guilherme", "name": "Guilherme", "nickname": "Peppahype", "color": "#b6e33a" },
+    { "index": 8, "id": "hadam", "name": "Hadam", "nickname": "Herzog", "color": "#3b6cf0" }
+  ]
+}
