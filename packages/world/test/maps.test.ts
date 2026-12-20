@@ -74,6 +74,14 @@ describe("maps", () => {
     for (const id of ["orla", "traffic", "arena"] as AreaId[]) expect(doorTiles(id).map((d) => d.to)).toEqual(["plaza"]);
   });
 
+  it.each(["orla", "traffic", "arena"] as AreaId[])("walking straight in from the door of %s is not blocked at once", (id) => {
+    const a = AREAS[id];
+    let p = spawnPoint(id);
+    const y0 = p.y;
+    for (let i = 0; i < 40; i++) p = moveWithCollision(a, p.x, p.y, 0, -1.5);
+    expect(y0 - p.y).toBeGreaterThanOrEqual(2 * TILE);
+  });
+
   it("finds each building's rectangle", () => {
     const r = buildingRects();
     expect(r.map((b) => b.area).sort()).toEqual(["arena", "orla", "traffic"]);
@@ -133,8 +141,8 @@ describe("collision", () => {
   });
 
   it("finds the game next to you and nothing far away", () => {
-    const a = AREAS.orla; // TV at (5..7, 2)
-    expect(interactableNear(a, tileCenter(6), 3 * TILE + 10)).toMatchObject({ kind: "game", game: "orla" });
+    const a = AREAS.orla; // TV at (4..6, 2)
+    expect(interactableNear(a, tileCenter(5), 3 * TILE + 10)).toMatchObject({ kind: "game", game: "orla" });
     expect(interactableNear(a, tileCenter(6), 8 * TILE)).toBeNull();
     const m = { x: tileCenter(22), y: 21 * TILE + 8 }; // below the mirror at (22,20)
     expect(interactableNear(plaza, m.x, m.y)).toMatchObject({ kind: "mirror" });
