@@ -1,7 +1,7 @@
-/** Dev helper: open a page, hold keys, print a JS expression. Usage: tsx scripts/probe.ts <url> <expr> [keys] */
+/** Dev helper: open a page, hold keys, print a JS expression, optionally screenshot after. Usage: tsx scripts/probe.ts <url> <expr> [keys] [out.png] [waitMs] */
 import { chromium } from "@playwright/test";
 
-const [url = "", expr = "1", keys = ""] = process.argv.slice(2);
+const [url = "", expr = "1", keys = "", out = "", after = "0"] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader"] });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("pageerror", String(e)));
@@ -16,4 +16,8 @@ for (const spec of keys.split(",").filter(Boolean)) {
   await page.waitForTimeout(60);
 }
 console.log(JSON.stringify(await page.evaluate(expr), null, 1));
+if (out) {
+  await page.waitForTimeout(Number(after));
+  await page.screenshot({ path: out });
+}
 await browser.close();
