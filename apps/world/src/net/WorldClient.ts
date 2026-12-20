@@ -193,6 +193,23 @@ export class WorldClient {
   playing(game: GameId | null): void {
     this.send("playing", { game });
   }
+
+  /** Ask for the arena's shared battle room; resolves with its code, or null if it doesn't come. */
+  battleRoom(timeoutMs = 4000): Promise<string | null> {
+    if (this.status !== "online") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const off = this.on("battleRoom", ({ code }) => {
+        off();
+        clearTimeout(timer);
+        resolve(code);
+      });
+      const timer = window.setTimeout(() => {
+        off();
+        resolve(null);
+      }, timeoutMs);
+      this.send("battle", {});
+    });
+  }
 }
 
 /** A random id for this browser, so a refresh or a dropped connection gets its seat back. */
