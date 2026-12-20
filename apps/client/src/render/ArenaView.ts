@@ -1,7 +1,8 @@
 import Phaser from "phaser";
 import { BALANCE, FX, ITEM_KINDS, TILE, TILESET, characterById } from "@vb/data";
 import { HARD, SOFT, type GameState, type Player, type SimEvent } from "@vb/sim";
-import { arenaOrigin } from "./layout.ts";
+import { arenaOrigin, viewFor } from "./layout.ts";
+import { speechBubble } from "./SpeechBubble.ts";
 
 const SUB = BALANCE.subPixels;
 const DEPTH = { tile: 0, item: 10, bomb: 20, shadow: 25, actor: 100, blast: 1000, falling: 1100, tag: 1200 };
@@ -12,6 +13,7 @@ interface PlayerSprite {
   oneShot: boolean;
   dead: boolean;
   won: boolean;
+  spinning: boolean;
 }
 
 /** Draws a GameState. Holds no game rules: everything comes from the state and its events. */
@@ -97,9 +99,50 @@ export class ArenaView {
         case "roundStart":
           this.rebuild(state);
           break;
+        case "roundOver":
+          if (e.winner > 0) this.cheer(state, e.winner);
+          break;
         default:
           break;
       }
+    }
+  }
+
+  /** The winner says one of their catchphrases; Guilherme also spins ("tá rotacionando"). */
+  private cheer(state: GameState, id: number): void {
+    const p = state.players.find((pl) => pl.id === id);
+    const ps = this.players.get(id);
+    if (!p || !ps) return;
+    const phrases = characterById(p.character).catchphrases;
+    if (phrases.length) {
+      const phrase = phrases[(state.round + state.tick) % phrases.length]!;
+      const view = viewFor(state.config.mode);
+      // Drawn in screen space above the HUD, so it is never hidden behind it.
+      const sx = this.origin.x + ps.sprite.x;
+      const headY = this.origin.y + ps.sprite.y - 32;
+      const below = headY < 70;
+      const bubble = speechBubble(this.scene, sx, below ? this.origin.y + ps.sprite.y : headY, phrase, {
+        below,
+        minX: 2,
+        maxX: view.width - 2,
+      }).setDepth(2500);
+      this.scene.time.delayedCall((BALANCE.roundOverTicks / BALANCE.tickRate) * 1000 - 200, () => bubble.destroy());
+    }
+    if (p.character === "guilherme") {
+      // Spin around the middle of the body, not the feet.
+      const half = ps.sprite.height / 2;
+      ps.sprite.setOrigin(0.5, 0.5).setY(ps.sprite.y - half);
+      ps.spinning = true;
+      this.scene.tweens.add({
+        targets: ps.sprite,
+        angle: 360 * 4,
+        duration: 2400,
+        ease: "Sine.easeInOut",
+        onComplete: () => {
+          ps.sprite.setAngle(0).setOrigin(0.5, 1);
+          ps.spinning = false;
+        },
+      });
     }
   }
 
@@ -241,13 +284,13 @@ export class ArenaView {
         const tag = this.scene.add.triangle(0, 0, 0, 0, 6, 0, 3, 4, color).setOrigin(0.5, 1).setDepth(DEPTH.tag);
         tag.setStrokeStyle(1, 0x1a1220);
         this.container.add([sprite, tag]);
-        ps = { sprite, tag, oneShot: false, dead: false, won: false };
+        ps = { sprite, tag, oneShot: false, dead: false, won: false, spinning: false };
         this.players.set(p.id, ps);
       }
       const pos = override?.(p) ?? { x: p.x, y: p.y };
       const px = Math.round(pos.x / SUB);
       const footY = Math.round(pos.y / SUB) + TILE / 2 - 1;
-      ps.sprite.setPosition(px, footY).setDepth(DEPTH.actor + footY);
+      ps.sprite.setPosition(px, ps.spinning ? footY - ps.sprite.height / 2 : footY).setDepth(DEPTH.actor + footY);
       ps.tag.setPosition(px, footY - 32).setVisible(p.alive && state.phase !== "roundOver");
 
       if (!p.alive) {
