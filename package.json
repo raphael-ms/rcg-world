@@ -7,7 +7,7 @@
     "dev": "pnpm --filter @vb/client dev",
     "dev:server": "pnpm --filter @vb/server dev",
     "build": "pnpm build:atlas && pnpm --filter @vb/client build",
-    "build:atlas": "tsx scripts/build-atlas.ts",
+    "build:atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-tiles.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck"
   },
