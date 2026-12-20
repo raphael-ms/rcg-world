@@ -10,3 +10,4 @@ test-results/
 .netlify/
 .vite/
 .claude/settings.local.json
+apps/client/public/assets/gen/
