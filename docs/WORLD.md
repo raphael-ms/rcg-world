@@ -11,7 +11,9 @@ A small online world where the group walks around and chats, and each building i
 - **Who's online:** click the status box (`online · N pessoas +`) for the list of everyone online and where they are, or which game they're playing.
 - **Emotes:** keys 1–4, or the buttons over the chat, pop 👋 😂 ❤️ 👍 over your head for your area (4 per 4 s).
 - **Sounds:** small synthesized blips for chat, emotes, doors and arrivals. **M** mutes, and the choice is remembered.
-- **Day and night:** the plaza follows São Paulo's clock (warm at dawn and dusk, blue at night with the lamps lit). Rooms are always lit. `?hour=21` previews a time.
+- **Day and night:** the plaza follows São Paulo's clock (warm at dawn and dusk, blue at night with the lamps lit and fireflies over the grass). Water twinkles by day. Rooms are always lit. `?hour=21` previews a time.
+- **Typing:** while someone has text in the chat box, the others in their room see a `...` bubble over them.
+- **Sharing:** the page has Open Graph tags and a preview image (`apps/world/public/og.png`), so links pasted in chat apps get a card. It stays noindex.
 
 ## Run it locally
 
