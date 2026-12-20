@@ -1,0 +1,484 @@
+import Phaser from "phaser";
+import { characterById, type CharacterId } from "@vb/data";
+import {
+  AREAS,
+  DIRS,
+  TILE,
+  WORLD,
+  areaSize,
+  buildingRects,
+  doorTiles,
+  interactableNear,
+  moveWithCollision,
+  spawnPoint,
+  tileAt,
+  triggerAt,
+  type AreaId,
+  type ChatLine,
+  type Dir,
+  type GameId,
+  type Interactable,
+  type PlayerInfo,
+} from "@vb/world-shared";
+import { FONT, GAMES } from "../config.ts";
+import { SINGLE_TILE_OBJECTS, buildGround, groundFrame, hash2, objectTexture, type GroundKey } from "../gfx/worldArt.ts";
+import type { WorldClient } from "../net/WorldClient.ts";
+import type { Hud } from "../ui/hud.ts";
+import type { Me } from "../ui/picker.ts";
+import { Person, textRes } from "./Person.ts";
+
+export interface WorldData {
+  client: WorldClient;
+  hud: Hud;
+  me: Me;
+  /** Opens the picker from the mirror; resolves with the new look, or null. */
+  changeLook: (taken: Set<CharacterId>) => Promise<Me | null>;
+  /** Re-join after going offline. */
+  reconnect: () => void;
+}
+
+const OBJECT_TILES = new Set(["T", "l", "b", "M", "F", "O", "R", "A", "X", "G", "s", "p", "t", "k", "K", "c", "y", "v", "P"]);
+
+export class WorldScene extends Phaser.Scene {
+  private data_!: WorldData;
+  private area: AreaId = "plaza";
+  private me!: Person;
+  private people = new Map<string, Person>();
+  private roster = new Map<string, PlayerInfo>();
+  private areaObjects: Phaser.GameObjects.GameObject[] = [];
+  private doorLabels = new Map<AreaId, Phaser.GameObjects.Text>();
+  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private traveling = false;
+  private travelTimer: Phaser.Time.TimerEvent | null = null;
+  private busy = false;
+  private near: Interactable | null = null;
+  private lastSent = "";
+  private sendAcc = 0;
+  private playing: GameId | null = null;
+  private unsubs: (() => void)[] = [];
+
+  constructor() {
+    super("World");
+  }
+
+  init(data: WorldData): void {
+    this.data_ = data;
+  }
+
+  create(): void {
+    buildGround(this);
+    const { client, hud } = this.data_;
+    const kb = this.input.keyboard!;
+    const k = (code: number) => kb.addKey(code, false);
+    const C = Phaser.Input.Keyboard.KeyCodes;
+    this.keys = {
+      up: k(C.UP), down: k(C.DOWN), left: k(C.LEFT), right: k(C.RIGHT),
+      w: k(C.W), s: k(C.S), a: k(C.A), d: k(C.D),
+    };
+    kb.on("keydown", (e: KeyboardEvent) => {
+      if (hud.typing || this.busy) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        hud.focusChat();
+      } else if (e.key === "e" || e.key === "E" || e.key === " ") {
+        e.preventDefault();
+        this.interact();
+      }
+    });
+    this.input.on("pointerdown", () => hud.chatInput.blur());
+
+    // me, until the server says otherwise
+    const id = client.id ?? "me";
+    const start = spawnPoint("plaza");
+    const mine: PlayerInfo = { id, name: this.data_.me.name, look: this.data_.me.look, area: "plaza", x: start.x, y: start.y, dir: "down", moving: false, playing: null };
+    this.roster.set(id, mine);
+    this.me = new Person(this, mine, true);
+    this.buildArea("plaza");
+
+    this.listen();
+    this.scale.on("resize", () => this.fitCamera());
+    document.addEventListener("visibilitychange", this.onVisible);
+    this.events.once("shutdown", () => {
+      this.unsubs.forEach((u) => u());
+      document.removeEventListener("visibilitychange", this.onVisible);
+    });
+    hud.showBanner(AREAS.plaza.name);
+    this.refreshStatus();
+  }
+
+  // ---------- network ----------
+
+  private listen(): void {
+    const { client, hud } = this.data_;
+    const on = client.on.bind(client);
+    this.unsubs.push(
+      on("welcome", (w) => {
+        this.roster.clear();
+        for (const p of w.players) this.roster.set(p.id, p);
+        const mine = this.roster.get(w.you);
+        if (mine) {
+          this.me.info = { ...this.me.info, id: w.you };
+          if (mine.area !== this.area) this.buildArea(mine.area);
+          this.me.apply(mine);
+          this.me.teleport(mine.x, mine.y, mine.dir);
+        }
+        hud.clearChat();
+        for (const l of w.chat) this.showChat(l, false);
+        this.syncPeople();
+        this.refreshStatus();
+      }),
+      on("joined", (p) => {
+        this.roster.set(p.id, p);
+        if (p.area === this.area) hud.system(`${p.name} chegou na ${AREAS[p.area].name}.`);
+        this.syncPeople();
+        this.refreshStatus();
+      }),
+      on("left", ({ id }) => {
+        const p = this.roster.get(id);
+        this.roster.delete(id);
+        if (p && p.area === this.area) hud.system(`${p.name} saiu.`);
+        this.syncPeople();
+        this.refreshStatus();
+      }),
+      on("updated", (p) => {
+        const before = this.roster.get(p.id);
+        this.roster.set(p.id, p);
+        if (p.id === client.id) {
+          this.me.apply(p);
+        } else if (before && before.area !== p.area) {
+          if (p.area === this.area) hud.system(`${p.name} entrou.`);
+          else if (before.area === this.area) hud.system(`${p.name} foi para ${AREAS[p.area].name}.`);
+        }
+        this.syncPeople();
+        this.updateDoorLabels();
+      }),
+      on("snap", ({ area, rows }) => {
+        if (area !== this.area) return;
+        for (const [id, x, y, d, moving] of rows) {
+          if (id === client.id) continue;
+          const info = this.roster.get(id);
+          if (info) Object.assign(info, { x, y, area, dir: DIRS[d] ?? "down", moving: !!moving });
+          this.people.get(id)?.push(x, y, DIRS[d] ?? "down", !!moving);
+        }
+      }),
+      on("chat", (line) => {
+        if (line.area === this.area) this.showChat(line, true);
+      }),
+      on("arrived", ({ area, x, y, chat }) => this.arrive(area, x, y, chat)),
+      on("correct", ({ x, y }) => {
+        this.me.teleport(x, y);
+        this.traveling = false;
+      }),
+      on("status", () => this.refreshStatus()),
+    );
+  }
+
+  private refreshStatus(): void {
+    const { client, hud } = this.data_;
+    hud.setStatus(client.status, this.roster.size, () => this.data_.reconnect());
+  }
+
+  /** Make sure exactly the people in my area have sprites. */
+  private syncPeople(): void {
+    const myId = this.data_.client.id;
+    for (const [id, person] of this.people) {
+      const info = this.roster.get(id);
+      if (!info || info.area !== this.area) {
+        person.destroy();
+        this.people.delete(id);
+      }
+    }
+    for (const info of this.roster.values()) {
+      if (info.id === myId || info.area !== this.area) continue;
+      const existing = this.people.get(info.id);
+      if (existing) existing.apply(info);
+      else {
+        const p = new Person(this, info, false);
+        p.push(info.x, info.y, info.dir, info.moving);
+        this.people.set(info.id, p);
+      }
+    }
+    this.updateDoorLabels();
+  }
+
+  private showChat(line: ChatLine, bubble: boolean): void {
+    const info = this.roster.get(line.id);
+    const color = info?.look.kind === "crew" ? characterById(info.look.id).color : undefined;
+    this.data_.hud.addLine(line.name, line.text, color);
+    if (!bubble) return;
+    if (line.id === this.data_.client.id) this.me.say(line.text);
+    else this.people.get(line.id)?.say(line.text);
+  }
+
+  sendChat(text: string): void {
+    const { client, hud } = this.data_;
+    if (client.status === "online") client.chat(text);
+    else {
+      this.me.say(text);
+      hud.addLine(this.me.info.name, text);
+      hud.system("(offline: só você vê esta mensagem)");
+    }
+  }
+
+  // ---------- map ----------
+
+  private buildArea(id: AreaId): void {
+    this.areaObjects.forEach((o) => o.destroy());
+    this.areaObjects = [];
+    this.doorLabels.clear();
+    this.area = id;
+    const a = AREAS[id];
+    const { width, height } = areaSize(a);
+    this.cameras.main.setBackgroundColor(a.theme === "outdoor" ? "#2c5c34" : "#0c0816");
+
+    // ground, painted once into a render texture
+    const rt = this.add.renderTexture(0, 0, width * TILE, height * TILE).setOrigin(0, 0).setDepth(-10_000);
+    for (let ty = 0; ty < height; ty++) for (let tx = 0; tx < width; tx++) rt.drawFrame("ground", groundFrame(this.groundFor(id, tx, ty)), tx * TILE, ty * TILE);
+    this.areaObjects.push(rt);
+
+    // objects: one sprite per block of identical tiles
+    const seen = new Set<string>();
+    for (let ty = 0; ty < height; ty++) {
+      for (let tx = 0; tx < width; tx++) {
+        const ch = tileAt(a, tx, ty);
+        if (!OBJECT_TILES.has(ch) || seen.has(`${tx},${ty}`)) continue;
+        const block = SINGLE_TILE_OBJECTS.has(ch) || (ch === "G" && a.theme === "arena") ? [{ tx, ty }] : this.flood(id, tx, ty, ch);
+        block.forEach((c) => seen.add(`${c.tx},${c.ty}`));
+        const x0 = Math.min(...block.map((c) => c.tx));
+        const y0 = Math.min(...block.map((c) => c.ty));
+        let w = Math.max(...block.map((c) => c.tx)) - x0 + 1;
+        let h = Math.max(...block.map((c) => c.ty)) - y0 + 1;
+        let doorTx = 0;
+        if (ch === "O" || ch === "R" || ch === "A") {
+          const r = buildingRects().find((b) => b.x === x0 && b.y === y0)!;
+          w = r.w;
+          h = r.h;
+          const door = doorTiles("plaza").find((d) => d.tx >= r.x && d.tx < r.x + r.w && d.ty === r.y + r.h - 1)!;
+          doorTx = door.tx - r.x;
+          this.addDoorLabel(r.area, (r.x + r.w / 2) * TILE, r.y * TILE - (ch === "A" ? 44 : 40));
+        }
+        const key = objectTexture(this, a.theme, ch, w, h, doorTx);
+        if (!key) continue;
+        const bottom = (y0 + h) * TILE;
+        const img = this.add.image(x0 * TILE, bottom, key).setOrigin(0, 1).setDepth(bottom - 1);
+        this.areaObjects.push(img);
+      }
+    }
+    this.syncPeople();
+    this.fitCamera();
+  }
+
+  private flood(id: AreaId, sx: number, sy: number, ch: string): { tx: number; ty: number }[] {
+    const a = AREAS[id];
+    const out = [{ tx: sx, ty: sy }];
+    const seen = new Set([`${sx},${sy}`]);
+    for (let i = 0; i < out.length; i++) {
+      const { tx, ty } = out[i]!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        const k = `${nx},${ny}`;
+        if (seen.has(k) || tileAt(a, nx, ny) !== ch) continue;
+        seen.add(k);
+        out.push({ tx: nx, ty: ny });
+      }
+    }
+    return out;
+  }
+
+  private groundFor(id: AreaId, tx: number, ty: number): GroundKey {
+    const a = AREAS[id];
+    const c = tileAt(a, tx, ty);
+    if (a.theme === "outdoor") {
+      if (c === "=" || c === "@" || c === "d") return "path";
+      if (c === "f") return hash2(tx, ty) < 0.5 ? "flowers0" : "flowers1";
+      if (c === "~" || c === "F") return "water";
+      if (c === "h") return "hedge";
+      const n = hash2(tx * 3, ty * 7);
+      return n < 0.55 ? "grass0" : n < 0.8 ? "grass1" : n < 0.94 ? "grass2" : "grass3";
+    }
+    const t = a.theme;
+    if (c === "W") {
+      const below = a.rows[ty + 1]?.[tx];
+      return below && below !== "W" && below !== "e" ? `${t}-wall` : `${t}-wall-top`;
+    }
+    if (c === "r") return `${t}-rug`;
+    if (c === "e") return `${t}-exit`;
+    return `${t}-floor`;
+  }
+
+  private addDoorLabel(area: AreaId, x: number, y: number): void {
+    const label = this.add
+      .text(x, y, "", { fontFamily: FONT, fontSize: "7px", color: "#f2c230", stroke: "#1c1018", strokeThickness: 3, align: "center", resolution: textRes() })
+      .setOrigin(0.5, 1)
+      .setDepth(90_000);
+    this.doorLabels.set(area, label);
+    this.areaObjects.push(label);
+    this.updateDoorLabels();
+  }
+
+  private updateDoorLabels(): void {
+    for (const [area, label] of this.doorLabels) {
+      const inside = [...this.roster.values()].filter((p) => p.area === area).length;
+      const game = AREAS[area].game ? GAMES[AREAS[area].game!] : null;
+      const sub = inside ? `${inside} ${inside === 1 ? "pessoa" : "pessoas"} aqui` : game ? game.title : "";
+      label.setText(`${AREAS[area].name}\n${sub}`);
+    }
+  }
+
+  private fitCamera(): void {
+    const cam = this.cameras.main;
+    const z = Math.max(1, Math.floor(Math.min(this.scale.width / 480, this.scale.height / 270)));
+    cam.setZoom(z);
+    const { width, height } = areaSize(AREAS[this.area]);
+    const W = width * TILE;
+    const H = height * TILE;
+    const vw = this.scale.width / z;
+    const vh = this.scale.height / z;
+    cam.setBounds(Math.min(0, (W - vw) / 2), Math.min(0, (H - vh) / 2), Math.max(W, vw), Math.max(H, vh));
+    cam.startFollow(this.me.sprite, true);
+  }
+
+  // ---------- doors and rooms ----------
+
+  private enter(to: AreaId): void {
+    const { client } = this.data_;
+    this.traveling = true;
+    if (client.status === "online") {
+      client.travel(to);
+      this.travelTimer?.remove();
+      this.travelTimer = this.time.delayedCall(4000, () => {
+        // no answer: step back off the door
+        this.traveling = false;
+        this.me.teleport(this.me.x, this.me.y + (this.area === "plaza" ? TILE : -TILE));
+      });
+    } else {
+      const p = spawnPoint(to, this.area);
+      this.arrive(to, p.x, p.y, []);
+    }
+  }
+
+  private arrive(area: AreaId, x: number, y: number, chat: ChatLine[]): void {
+    this.travelTimer?.remove();
+    const cam = this.cameras.main;
+    cam.fadeOut(120, 12, 8, 22);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      const mine = this.roster.get(this.me.info.id);
+      if (mine) Object.assign(mine, { area, x, y });
+      this.buildArea(area);
+      this.me.teleport(x, y, area === "plaza" ? "down" : "up");
+      this.lastSent = "";
+      const { hud } = this.data_;
+      hud.clearChat();
+      for (const l of chat) this.showChat(l, false);
+      hud.showBanner(AREAS[area].name);
+      const game = AREAS[area].game;
+      if (game) hud.system(`Chegue perto ${game === "battle" ? "de um fliperama" : game === "orla" ? "da TV" : "da mesa de controle"} e aperte E para jogar ${GAMES[game].title}.`);
+      cam.fadeIn(160, 12, 8, 22);
+      this.traveling = false;
+    });
+  }
+
+  private interact(): void {
+    const it = this.near;
+    if (!it) return;
+    const { hud, client } = this.data_;
+    if (it.kind === "mirror") {
+      void this.openMirror();
+      return;
+    }
+    const game = GAMES[it.game];
+    if (!game.ready) {
+      hud.toast(`${game.title} ainda está em obras. Em breve nesta arena!`);
+      return;
+    }
+    const tab = window.open(game.url, "_blank");
+    if (tab) tab.opener = null;
+    else location.href = game.url;
+    this.playing = it.game;
+    client.playing(it.game);
+    hud.toast(`Abrindo ${game.title} numa nova aba. Volte para a praça quando quiser!`);
+  }
+
+  private onVisible = (): void => {
+    if (document.visibilityState === "visible" && this.playing) {
+      this.playing = null;
+      this.data_.client.playing(null);
+    }
+  };
+
+  private async openMirror(): Promise<void> {
+    this.busy = true;
+    this.me.setPose(this.me.x, this.me.y, this.me.dir, false);
+    const myId = this.data_.client.id;
+    const taken = new Set<CharacterId>();
+    for (const p of this.roster.values()) if (p.id !== myId && p.look.kind === "crew") taken.add(p.look.id);
+    const me = await this.data_.changeLook(taken);
+    this.busy = false;
+    if (!me) return;
+    this.data_.me = me;
+    const info = { ...this.me.info, name: me.name, look: me.look };
+    this.roster.set(info.id, info);
+    this.me.apply(info);
+    this.data_.client.setLook(me.name, me.look);
+  }
+
+  // ---------- frame ----------
+
+  override update(_time: number, deltaMs: number): void {
+    const { hud, client } = this.data_;
+    const dt = Math.min(deltaMs, 50) / 1000;
+    let dx = 0;
+    let dy = 0;
+    if (!hud.typing && !this.busy && !this.traveling) {
+      const K = this.keys;
+      if (K.left!.isDown || K.a!.isDown) dx -= 1;
+      if (K.right!.isDown || K.d!.isDown) dx += 1;
+      if (K.up!.isDown || K.w!.isDown) dy -= 1;
+      if (K.down!.isDown || K.s!.isDown) dy += 1;
+    }
+    const moving = dx !== 0 || dy !== 0;
+    let dir: Dir = this.me.dir;
+    if (moving) {
+      const len = Math.hypot(dx, dy);
+      const step = WORLD.speed * dt;
+      const p = moveWithCollision(AREAS[this.area], this.me.x, this.me.y, (dx / len) * step, (dy / len) * step);
+      const horiz: Dir | null = dx < 0 ? "left" : dx > 0 ? "right" : null;
+      const vert: Dir | null = dy < 0 ? "up" : dy > 0 ? "down" : null;
+      // on a diagonal, keep facing whichever of the two ways you already faced
+      if (horiz && vert) dir = this.me.dir === horiz || this.me.dir === vert ? this.me.dir : horiz;
+      else dir = horiz ?? vert ?? dir;
+      this.me.setPose(p.x, p.y, dir, true);
+    } else if (this.me.moving) {
+      this.me.setPose(this.me.x, this.me.y, dir, false);
+    }
+
+    // send my position a few times a second, and once more when I stop
+    this.sendAcc += deltaMs;
+    const pose = `${Math.round(this.me.x * 10)},${Math.round(this.me.y * 10)},${this.me.dir},${this.me.moving}`;
+    if (pose !== this.lastSent && (this.sendAcc >= 1000 / WORLD.sendHz || !this.me.moving)) {
+      this.sendAcc = 0;
+      this.lastSent = pose;
+      client.move({ x: this.me.x, y: this.me.y, dir: this.me.dir, moving: this.me.moving });
+    }
+
+    // doors
+    if (!this.traveling) {
+      const trig = triggerAt(AREAS[this.area], this.me.x, this.me.y);
+      if (trig) this.enter(trig.kind === "door" ? trig.to : "plaza");
+    }
+
+    // things to use
+    this.near = this.busy ? null : interactableNear(AREAS[this.area], this.me.x, this.me.y);
+    if (!this.near) hud.setPrompt(null);
+    else if (this.near.kind === "mirror") hud.setPrompt("<kbd>E</kbd> Trocar de visual<small>escolha outro personagem ou crie um visitante</small>");
+    else {
+      const g = GAMES[this.near.game];
+      hud.setPrompt(g.ready ? `<kbd>E</kbd> Jogar <b>${g.title}</b><small>${g.blurb} · abre numa nova aba</small>` : `${g.title}<small>em obras · em breve</small>`);
+    }
+
+    const now = performance.now();
+    this.me.update(now);
+    for (const p of this.people.values()) p.update(now);
+  }
+}
