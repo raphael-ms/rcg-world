@@ -134,6 +134,8 @@ export interface ClientMessages {
   playing: { game: GameId | null };
   /** At the arena's cabinets: get the arena's shared battle room. */
   battle: Record<string, never>;
+  /** A quick emote over my head, by its index in EMOTES. */
+  emote: { e: number };
 }
 
 /** Messages the server sends. */
@@ -150,6 +152,8 @@ export interface ServerMessages {
   battleRoom: { code: string };
   /** A line for everyone in an area's chat log. */
   notice: { area: AreaId; text: string };
+  /** Someone in an area emoted (never sent back to the one who did). */
+  emote: { id: string; area: AreaId; e: number };
 }
 
 /** Why a join was refused. */
@@ -187,6 +191,17 @@ export const GAME_IDS: readonly GameId[] = ["orla", "traffic", "battle"];
 export function parseGame(v: unknown): GameId | null {
   const g = v && typeof v === "object" ? (v as Record<string, unknown>).game : undefined;
   return (GAME_IDS as readonly unknown[]).includes(g) ? (g as GameId) : null;
+}
+
+/** The emotes, on keys 1–4. */
+export const EMOTES = ["👋", "😂", "❤️", "👍"] as const;
+/** Emotes allowed per window, per player. */
+export const EMOTE_BURST = 4;
+export const EMOTE_WINDOW_MS = 4000;
+
+export function parseEmote(v: unknown): number | null {
+  const e = v && typeof v === "object" ? (v as Record<string, unknown>).e : undefined;
+  return Number.isInteger(e) && (e as number) >= 0 && (e as number) < EMOTES.length ? (e as number) : null;
 }
 
 /** Sliding-window rate limit: returns true if one more event fits. */
