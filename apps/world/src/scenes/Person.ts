@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { characterById } from "@vb/data";
 import { DIRS, WORLD, type Dir, type Look, type PlayerInfo } from "@vb/world-shared";
 import { ensureAvatar } from "../gfx/avatarSprite.ts";
+import { ensureBuffalo } from "../gfx/buffalo.ts";
 import { FONT } from "../config.ts";
 
 interface Sample {
@@ -37,6 +38,8 @@ export class Person {
   moving = false;
   /** Raises the name tag when it would overlap a neighbour's. */
   lift = 0;
+  /** A little hop while Tia Lila's juice keeps this person happy. */
+  private hop = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -55,17 +58,24 @@ export class Person {
 
   /** New name, look or status from the server. */
   apply(info: PlayerInfo): void {
-    const lookChanged = JSON.stringify(info.look) !== JSON.stringify(this.info.look) || !this.prefix;
+    const buffalo = (e: PlayerInfo["effect"]) => e === "buffalo";
+    const lookChanged = JSON.stringify(info.look) !== JSON.stringify(this.info.look) || buffalo(info.effect) !== buffalo(this.info.effect) || !this.prefix;
     this.info = info;
     if (lookChanged) this.setLook(info.look);
     const color = info.look.kind === "crew" ? characterById(info.look.id).color : "#fcfcfc";
     this.tag.setColor(color);
-    this.tag.setText(info.playing ? `${info.name}\n· jogando ·` : info.name);
+    const status = info.playing ? "· jogando ·" : info.effect === "buffalo" ? "· búfalo animal ·" : info.effect === "happy" ? "· feliz ·" : "";
+    this.tag.setText(status ? `${info.name}\n${status}` : info.name);
+    if (info.effect !== "happy") this.hop = 0;
     this.draw();
   }
 
   private setLook(look: Look): void {
-    if (look.kind === "crew") {
+    if (this.info.effect === "buffalo") {
+      this.isCrew = false;
+      this.texture = ensureBuffalo(this.scene);
+      this.prefix = this.texture;
+    } else if (look.kind === "crew") {
       this.isCrew = true;
       this.prefix = look.id;
       this.texture = "characters";
@@ -135,12 +145,19 @@ export class Person {
       this.draw();
     }
     if (this.dots) this.dots.setText(".".repeat(1 + (Math.floor(now / 320) % 3)).padEnd(3, " "));
+    if (this.info.effect === "happy") {
+      const hop = this.moving ? 0 : Math.round(Math.abs(Math.sin(now / 170)) * 3);
+      if (hop !== this.hop) {
+        this.hop = hop;
+        this.draw();
+      }
+    }
   }
 
   private draw(): void {
     const x = Math.round(this.x);
     const y = Math.round(this.y);
-    this.sprite.setPosition(x, y + 2).setDepth(y);
+    this.sprite.setPosition(x, y + 2 - this.hop).setDepth(y);
     if (this.moving) {
       const key = `${this.prefix}/walk_${this.dir}`;
       if (this.sprite.anims.currentAnim?.key !== key || !this.sprite.anims.isPlaying) this.sprite.play(key, true);

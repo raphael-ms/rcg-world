@@ -5,6 +5,10 @@ A small online world where the group walks around and chats, and each building i
 - **Who you can be:** one of the 9 Visconde crew (each can be online only once), or an **extra**: a visitor made in the avatar builder. Extras are shared with Orla's avatar gallery (the same Netlify Blobs list as `orla-christmas.netlify.app/api/avatars`), so a visitor made in Orla's builder can walk the plaza, and a visitor made here appears in Orla's gallery. Sharing is a checkbox in the builder.
 - **The plaza:** Praça do Visconde, with a fountain square, two little parks and a mirror (walk up to it and press E to change your look).
 - **The rooms:** Casa da Orla (the TV launches Orla's Christmas Eve), Central de Tráfego (the control desk launches Traffic Lights) and Arena Visconde (the arcade cabinets launch Visconde Battle, live at games.rapha-marques.com/visconde-battle/). Above each door is the number of people inside.
+- **More places:** a street below the fountain with the **Igreja do Visconde** (pews, altar, stained glass), the **Salão do Marcão** (DJ booth, speakers, a lit dance floor, cake and guaraná) and the **Casa de Tia Lila**.
+- **Tia Lila's juice:** at her counter, E drinks a *Suco com água de bica*: you hop with a smile and your tag says "feliz" for a minute, and the room's chat tells everyone. Easter egg: when **Arthur** drinks it he turns into the **Búfalo Animal** for 45 s (sprite, roar, catchphrase), seen by everyone, even back in the plaza. The server decides who becomes what (`World.onDrink`).
+- **Football:** a fenced court below the street, entered through the gate in its top fence. The ball is shared and runs on the server: walk into it to dribble, E kicks it away from your feet. A ball in a net scores for the other side, the scoreboard over the court updates, the plaza's chat announces "GOOOL de ...", and the ball goes back to the middle. The score lasts until the server restarts.
+- **Meeting someone:** stand next to another person and the prompt offers **E · Toca aqui** (high five) or **Q · Abraço** (hug). Both of you pop the emote and the room's chat says so. On the court, E kicks if the ball is closer; Q still hugs.
 - **Chat:** press Enter, type, press Enter. Messages go to everyone in the same area, as a speech bubble and in the chat log. Newcomers see the area's last 30 lines.
 - **Playing:** a game opens in a new tab and your name tag shows "jogando" until you come back to the world's tab.
 - **Playing together:** at the arena's cabinets, E asks the server for the arena's shared Visconde Battle room. The server reuses the arena lobby while it's still open (or opens a new one) and keeps it alive for 90 s, so everyone who presses E lands in the same room (`/visconde-battle/?room=CODE`). The arena's chat announces the code.
@@ -44,8 +48,12 @@ Every area is an ASCII grid in `packages/world/src/maps.ts`, with a legend at th
 ### Add a game room
 
 1. Add a building letter and a door `d` below it on the plaza, plus a new area with an exit `e` and some `G` tiles.
-2. Add the area to `AREAS` and `BUILDINGS`, and the game to `GameId` and `GAMES` in `apps/world/src/config.ts`.
-3. Draw the façade and the game machine in `apps/world/src/gfx/worldArt.ts`.
+2. Add the area to `AreaId`, `AREAS` and `BUILDINGS`, and the game to `GameId` and `GAMES` in `apps/world/src/config.ts`. A room without a game (like the church) just leaves `game` out; an `intro` line greets whoever walks in.
+3. Draw the façade and the game machine in `apps/world/src/gfx/worldArt.ts`, and add any new object letters to `OBJECT_TILES` in `WorldScene.ts`.
+
+### The ball
+
+Tunables (kick and dribble speed, friction, bounce, kick reach, the pause after a goal) are in `BALL` in `packages/world/src/maps.ts`. The ball bounces off everything solid except the nets (`Y`), and the court's gate (`N`) lets players through but not the ball. The server steps it on every loop and sends it to the plaza 10 times a second while it rolls; clients draw it 150 ms in the past, like the players.
 
 ## Deploy
 

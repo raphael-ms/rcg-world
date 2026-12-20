@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { EMOTE_BURST, EMOTE_WINDOW_MS, TILE, WORLD, WORLD_PATH, doorTiles, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
+import { EMOTE_BURST, EMOTE_WINDOW_MS, TILE, WORLD, WORLD_PATH, ballSpot, doorTiles, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
 import { World, type WorldPeer } from "../src/world/World.ts";
 import { createServer } from "../src/server.ts";
 
@@ -11,6 +11,8 @@ class Peer implements WorldPeer {
   inbox: WorldServerMsg[] = [];
   closed = false;
   seat: string | null = null;
+  /** Where `walk` left this player (it starts from the spawn the first time). */
+  pos: { x: number; y: number } | null = null;
   constructor(private world: World) {}
   send(msg: WorldServerMsg) {
     this.inbox.push(msg);
@@ -43,7 +45,7 @@ function setup(openBattle?: () => string) {
   const walk = (p: Peer, waypoints: { x: number; y: number }[]) => {
     const w = p.last("welcome")!;
     const me = w.players.find((x) => x.id === w.you)!;
-    let pos = { x: me.x, y: me.y };
+    let pos = p.pos ?? { x: me.x, y: me.y };
     for (const wp of waypoints) {
       while (Math.hypot(wp.x - pos.x, wp.y - pos.y) > 0.5) {
         const d = Math.hypot(wp.x - pos.x, wp.y - pos.y);
@@ -53,15 +55,36 @@ function setup(openBattle?: () => string) {
         p.say("move", { x: pos.x, y: pos.y, dir: "up", moving: true });
       }
     }
+    p.pos = pos;
+  };
+  /** Go through a door, and start the next walk from where it leads. */
+  const travel = (p: Peer, to: string) => {
+    p.say("travel", { to });
+    const arrived = p.last("arrived");
+    if (arrived?.area === to) p.pos = { x: arrived.x, y: arrived.y };
   };
   /** From the plaza's spawn into a room, round the fountain. */
   const enter = (p: Peer, to: "orla" | "traffic" | "arena") => {
     const door = doorTiles("plaza").find((d) => d.to === to)!;
     const s = spawnPoint("plaza");
     walk(p, [{ x: 12 * TILE + 12, y: s.y }, { x: 12 * TILE + 12, y: 10 * TILE }, { x: door.tx * TILE + 12, y: 10 * TILE }, { x: door.tx * TILE + 12, y: door.ty * TILE + 16 }]);
-    p.say("travel", { to });
+    travel(p, to);
   };
-  return { world, join, tick, walk, enter };
+  /** From the plaza's spawn down to the street of the newer buildings, and in. */
+  const enterSouth = (p: Peer, to: "igreja" | "salao" | "lila") => {
+    const door = doorTiles("plaza").find((d) => d.to === to)!;
+    const s = spawnPoint("plaza");
+    const street = 31 * TILE + 12;
+    walk(p, [{ x: s.x, y: street }, { x: door.tx * TILE + 12, y: street }, { x: door.tx * TILE + 12, y: door.ty * TILE + 16 }]);
+    travel(p, to);
+  };
+  /** From the plaza's spawn through the court's gate, to a spot on the court. */
+  const onCourt = (p: Peer, spot: { x: number; y: number }) => {
+    const s = spawnPoint("plaza");
+    const gateX = 19 * TILE + 12;
+    walk(p, [{ x: s.x, y: 33 * TILE + 12 }, { x: gateX, y: 33 * TILE + 12 }, { x: gateX, y: 36 * TILE }, { x: spot.x, y: 36 * TILE }, spot]);
+  };
+  return { world, join, tick, walk, enter, enterSouth, onCourt };
 }
 
 const custom = { kind: "custom", skin: "skin", style: "curly", hair: "black", shirt: "ruby", pants: "navy", eyes: "none", extra: "none" };
@@ -246,6 +269,98 @@ describe("arena battle rooms", () => {
     expect(outside.last("notice")).toBeUndefined();
     for (let i = 0; i < 5; i++) a.say("battle");
     expect(opened).toBe(3); // rate limited
+  });
+});
+
+describe("Tia Lila's juice", () => {
+  const counter = { x: 5 * TILE + 12, y: 3 * TILE + 16 };
+
+  it("makes whoever drinks it at her counter happier for a while, and tells the room", () => {
+    const { join, tick, walk, enterSouth } = setup();
+    const a = join(crew("calebe"));
+    const b = join(custom, "Visita");
+    a.say("drink");
+    expect(a.last("drank")).toBeUndefined(); // not at Tia Lila's
+    enterSouth(a, "lila");
+    enterSouth(b, "lila");
+    expect(a.last("arrived")?.area).toBe("lila");
+    a.say("drink"); // just inside the door: too far from the counter
+    expect(a.last("drank")).toBeUndefined();
+    walk(a, [counter]);
+    a.say("drink");
+    expect(b.last("drank")).toEqual({ id: a.seat, area: "lila", effect: "happy" });
+    expect(b.last("notice")!.text).toContain("mais feliz");
+    expect(b.last("updated")).toMatchObject({ id: a.seat, effect: "happy" });
+    tick(WORLD.happyMs);
+    expect(b.last("updated")).toMatchObject({ id: a.seat, effect: null });
+  });
+
+  it("turns Arthur into the Búfalo Animal, and only Arthur", () => {
+    const { join, tick, walk, enterSouth } = setup();
+    const arthur = join(crew("arthur"));
+    enterSouth(arthur, "lila");
+    walk(arthur, [counter]);
+    arthur.say("drink");
+    expect(arthur.last("drank")).toMatchObject({ effect: "buffalo" });
+    expect(arthur.last("notice")!.text).toContain("BÚFALO");
+    // changing to someone else at a mirror keeps the good mood, not the horns
+    arthur.say("look", { look: crew("beto") });
+    expect(arthur.last("updated")).toMatchObject({ name: "Beto", effect: "happy" });
+    tick(WORLD.happyMs);
+    expect(arthur.last("updated")).toMatchObject({ effect: null });
+  });
+});
+
+describe("meeting someone", () => {
+  it("lets two people standing together high-five or hug, and tells the area", () => {
+    const { join, walk } = setup();
+    const a = join(crew("calebe"));
+    const b = join(crew("beto"));
+    const far = join(custom, "Longe");
+    walk(far, [{ x: 30 * TILE, y: 22 * TILE + 20 }]);
+    a.say("meet", { with: far.seat, kind: 0 });
+    expect(far.last("met")).toBeUndefined(); // too far apart
+    a.say("meet", { with: b.seat, kind: 1 }); // both at the spawn
+    expect(b.last("met")).toMatchObject({ a: a.seat, b: b.seat, kind: 1 });
+    expect(far.last("notice")!.text).toBe("Calebe deu um abraço em Beto!");
+    a.say("meet", { with: b.seat, kind: 7 });
+    a.say("meet", { with: a.seat, kind: 0 });
+    expect(b.all("met")).toHaveLength(1);
+  });
+});
+
+describe("the football court", () => {
+  it("shows the ball to whoever is in the plaza, rolls it on a kick, and stops it at the fence", () => {
+    const { join, tick, onCourt } = setup();
+    const a = join(crew("calebe"));
+    const start = a.last("ball")!;
+    expect(start).toMatchObject({ x: ballSpot().x, y: ballSpot().y, vx: 0, vy: 0, left: 0, right: 0 });
+    a.say("kick");
+    tick(100);
+    expect(a.last("ball")).toMatchObject({ vx: 0, vy: 0 }); // far from the ball: nothing
+    // stand just above the ball and kick it down
+    onCourt(a, { x: ballSpot().x, y: ballSpot().y - 14 });
+    a.say("kick");
+    expect(a.last("ball")!.vy).toBeGreaterThan(300);
+    for (let i = 0; i < 60; i++) tick(50);
+    const b = a.last("ball")!;
+    expect(b.y).toBeGreaterThan(start.y);
+    expect(b.y).toBeLessThan(44 * TILE); // the bottom fence held
+  });
+
+  it("scores when the ball goes into a net, then kicks off again from the middle", () => {
+    const { join, tick, walk, onCourt } = setup();
+    const a = join(crew("raphael"));
+    const watcher = join(custom, "Torcida");
+    const spot = ballSpot();
+    onCourt(a, { x: spot.x - 40, y: spot.y + 3 });
+    // dribble it all the way into the right net
+    walk(a, [{ x: 36 * TILE + 4, y: spot.y + 3 }]);
+    for (let i = 0; i < 40 && !watcher.last("goal"); i++) tick(50);
+    expect(watcher.last("goal")).toEqual({ side: "right", by: "Raphael", left: 1, right: 0 });
+    expect(watcher.last("notice")!.text).toBe("GOOOL de Raphael! Placar: 1 x 0");
+    for (let i = 0; i < 50; i++) tick(50);
+    expect(watcher.last("ball")).toMatchObject({ x: spot.x, y: spot.y, vx: 0, vy: 0, left: 1, right: 0 });
   });
 });
 

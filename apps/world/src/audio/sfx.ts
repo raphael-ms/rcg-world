@@ -60,6 +60,28 @@ export const sfx = {
   hello: () => play([{ f: 988, at: 0, dur: 0.1, type: "triangle", vol: 0.4 }, { f: 1319, at: 0.1, dur: 0.2, type: "triangle", vol: 0.4 }]),
   /** Opening a game or the mirror. */
   open: () => play([{ f: 330, at: 0, dur: 0.08, vol: 0.3 }, { f: 660, at: 0.07, dur: 0.14, vol: 0.3 }]),
+  /** Gulp gulp: Tia Lila's juice. */
+  gulp: () => play([
+    { f: 300, at: 0, dur: 0.07, type: "sine", slide: 180, vol: 0.6 },
+    { f: 300, at: 0.12, dur: 0.07, type: "sine", slide: 180, vol: 0.6 },
+    { f: 660, at: 0.26, dur: 0.18, type: "triangle", slide: 1320, vol: 0.4 },
+  ]),
+  /** The Búfalo Animal roars. */
+  roar: () => play([
+    { f: 110, at: 0, dur: 0.5, type: "sawtooth", slide: 70, vol: 0.6 },
+    { f: 165, at: 0.05, dur: 0.45, type: "square", slide: 90, vol: 0.3 },
+  ]),
+  /** A kick on the ball. */
+  kick: () => play([{ f: 180, at: 0, dur: 0.06, type: "square", slide: 90, vol: 0.5 }]),
+  /** GOOOL! */
+  goal: () => play([
+    { f: 523, at: 0, dur: 0.12, vol: 0.4 },
+    { f: 659, at: 0.12, dur: 0.12, vol: 0.4 },
+    { f: 784, at: 0.24, dur: 0.12, vol: 0.4 },
+    { f: 1047, at: 0.36, dur: 0.4, vol: 0.4 },
+  ]),
+  /** A high five or a hug. */
+  meet: () => play([{ f: 1200, at: 0, dur: 0.05, type: "square", vol: 0.4 }, { f: 1600, at: 0.05, dur: 0.12, type: "triangle", vol: 0.4 }]),
   get muted() {
     return muted;
   },

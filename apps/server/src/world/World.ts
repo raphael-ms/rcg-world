@@ -2,6 +2,15 @@ import { randomBytes } from "node:crypto";
 import { characterById } from "@vb/data";
 import {
   AREAS,
+  BALL,
+  MEETS,
+  ballBlocked,
+  ballSpot,
+  goalAt,
+  interactableNear,
+  parseMeet,
+  type BallState,
+  type Effect,
   DIRS,
   TILE,
   WORLD,
@@ -52,6 +61,10 @@ interface Seat extends PlayerInfo {
   lastMoveAt: number;
   chatTimes: number[];
   dirty: boolean;
+  effectUntil: number;
+  drinkTimes: number[];
+  kickTimes: number[];
+  meetTimes: number[];
 }
 
 /** How far a door may be from the player asking to go through it. */
@@ -71,6 +84,14 @@ export class World {
   private seats = new Map<string, Seat>();
   private chat = new Map<AreaId, ChatLine[]>();
   private lastSnap = 0;
+  private ball: BallState = { ...ballSpot(), vx: 0, vy: 0, left: 0, right: 0 };
+  private ballAt = 0;
+  /** Was the ball moving at the last snapshot? (one more snapshot goes out when it stops) */
+  private ballSent = true;
+  /** Name of whoever touched the ball last, for "GOOOL de ...". */
+  private lastTouch = "";
+  /** After a goal, the ball sits in the net until this time, then goes back to the middle. */
+  private kickoffAt = 0;
 
   constructor(
     private clock: WorldClock = { now: () => Date.now() },
@@ -104,6 +125,9 @@ export class World {
     else if (t === "look") this.onLook(seat, d);
     else if (t === "battle") this.onBattle(seat);
     else if (t === "emote") this.onEmote(seat, d);
+    else if (t === "drink") this.onDrink(seat);
+    else if (t === "kick") this.onKick(seat);
+    else if (t === "meet") this.onMeet(seat, d);
     else if (t === "typing") {
       const on = !!d && typeof d === "object" && (d as { on?: unknown }).on === true;
       if (on === seat.typing || allow(seat.typingTimes, this.clock.now(), 12, 6000)) this.setTyping(seat, on);
@@ -131,10 +155,18 @@ export class World {
     const now = this.clock.now();
     for (const s of [...this.seats.values()]) {
       if (!s.peer && now - s.droppedAt > WORLD.reconnectSeconds * 1000) this.remove(s.id);
+      else if (s.effect && now >= s.effectUntil) {
+        s.effect = null;
+        this.broadcast({ t: "updated", d: this.info(s) });
+      }
     }
+    this.stepBall(now);
     if (now - this.lastSnap >= 1000 / WORLD.snapHz) {
       this.lastSnap = now;
       this.sendSnapshots();
+      const moving = this.ball.vx !== 0 || this.ball.vy !== 0;
+      if (moving || this.ballSent) this.sendBall();
+      this.ballSent = moving;
     }
   }
 
@@ -177,6 +209,11 @@ export class World {
       dir: "down",
       moving: false,
       playing: null,
+      effect: null,
+      effectUntil: 0,
+      drinkTimes: [],
+      kickTimes: [],
+      meetTimes: [],
       lastMoveAt: this.clock.now(),
       chatTimes: [],
       battleTimes: [],
@@ -193,6 +230,7 @@ export class World {
 
   private welcome(seat: Seat): void {
     seat.peer?.send({ t: "welcome", d: { you: seat.id, players: [...this.seats.values()].map((s) => this.info(s)), chat: this.history(seat.area) } });
+    if (seat.area === "plaza") seat.peer?.send({ t: "ball", d: this.ballState() });
   }
 
   private remove(id: string): void {
@@ -217,8 +255,8 @@ export class World {
   }
 
   private info(s: Seat): PlayerInfo {
-    const { id, name, look, area, x, y, dir, moving, playing } = s;
-    return { id, name, look, area, x, y, dir, moving, playing };
+    const { id, name, look, area, x, y, dir, moving, playing, effect } = s;
+    return { id, name, look, area, x, y, dir, moving, playing, effect };
   }
 
   private history(area: AreaId): ChatLine[] {
@@ -265,6 +303,7 @@ export class World {
     const p = spawnPoint(to, seat.area);
     Object.assign(seat, { area: to, x: p.x, y: p.y, dir: to === "plaza" ? "down" : "up", moving: false, dirty: true, lastMoveAt: this.clock.now() });
     seat.peer?.send({ t: "arrived", d: { area: to, x: p.x, y: p.y, chat: this.history(to) } });
+    if (to === "plaza") seat.peer?.send({ t: "ball", d: this.ballState() });
     this.broadcast({ t: "updated", d: this.info(seat) });
   }
 
@@ -299,7 +338,155 @@ export class World {
     if (!look || this.crewTaken(look, seat.id)) return;
     seat.look = look;
     seat.name = this.nameFor(look, o.name);
+    // only Arthur can be the buffalo: anyone else keeps the juice's good mood
+    if (seat.effect === "buffalo" && !isArthur(look)) seat.effect = "happy";
     this.broadcast({ t: "updated", d: this.info(seat) });
+  }
+
+  // ---------- Tia Lila's juice ----------
+
+  /** At Tia Lila's counter: happier for a while, and Arthur turns into the Búfalo Animal. */
+  private onDrink(seat: Seat): void {
+    if (interactableNear(AREAS[seat.area], seat.x, seat.y, TILE * 2)?.kind !== "juice") return;
+    const now = this.clock.now();
+    if (!allow(seat.drinkTimes, now, 3, 10_000)) return;
+    const effect: Effect = isArthur(seat.look) ? "buffalo" : "happy";
+    seat.effect = effect;
+    seat.effectUntil = now + (effect === "buffalo" ? WORLD.buffaloMs : WORLD.happyMs);
+    this.broadcast({ t: "updated", d: this.info(seat) });
+    const text =
+      effect === "buffalo"
+        ? `${seat.name} tomou o Suco com água de bica e... virou o BÚFALO ANIMAL!`
+        : `${seat.name} tomou um Suco com água de bica da Tia Lila e ficou mais feliz!`;
+    for (const s of this.seats.values()) {
+      if (s.area !== seat.area) continue;
+      s.peer?.send({ t: "drank", d: { id: seat.id, area: seat.area, effect } });
+      s.peer?.send({ t: "notice", d: { area: seat.area, text } });
+    }
+  }
+
+  // ---------- meeting someone ----------
+
+  /** A high five or a hug: both must be in the same area, close together. */
+  private onMeet(seat: Seat, raw: unknown): void {
+    const m = parseMeet(raw);
+    const other = m ? this.seats.get(m.with) : undefined;
+    if (!m || !other || other === seat || !other.peer || other.area !== seat.area) return;
+    if (Math.hypot(other.x - seat.x, other.y - seat.y) > WORLD.meetReach + MOVE_SLACK / 2) return;
+    if (!allow(seat.meetTimes, this.clock.now(), 4, 6000)) return;
+    const text = `${seat.name} ${MEETS[m.kind]!.line} ${other.name}!`;
+    for (const s of this.seats.values()) {
+      if (s.area !== seat.area) continue;
+      s.peer?.send({ t: "met", d: { a: seat.id, b: other.id, area: seat.area, kind: m.kind } });
+      s.peer?.send({ t: "notice", d: { area: seat.area, text } });
+    }
+  }
+
+  // ---------- the ball ----------
+
+  private ballState(): BallState {
+    const b = this.ball;
+    return { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, vx: Math.round(b.vx), vy: Math.round(b.vy), left: b.left, right: b.right };
+  }
+
+  private sendBall(): void {
+    const msg: WorldServerMsg = { t: "ball", d: this.ballState() };
+    for (const s of this.seats.values()) if (s.area === "plaza") s.peer?.send(msg);
+  }
+
+  /** Kick: the way from my feet to the ball (or the way I face, if I'm on top of it). */
+  private onKick(seat: Seat): void {
+    if (seat.area !== "plaza" || this.kickoffAt) return;
+    const b = this.ball;
+    const dx = b.x - seat.x;
+    const dy = b.y - (seat.y - 4);
+    const d = Math.hypot(dx, dy);
+    if (d > BALL.kickReach || !allow(seat.kickTimes, this.clock.now(), 6, 3000)) return;
+    let ux = dx / d;
+    let uy = dy / d;
+    if (!(d > 3)) [ux, uy] = facing(seat.dir);
+    b.vx = ux * BALL.kick;
+    b.vy = uy * BALL.kick;
+    this.lastTouch = seat.name;
+    this.ballSent = true;
+    this.sendBall();
+  }
+
+  /** Roll the ball: friction, players' touches, walls, and goals. */
+  private stepBall(now: number): void {
+    const b = this.ball;
+    const dt = this.ballAt ? Math.min(0.05, (now - this.ballAt) / 1000) : 0;
+    this.ballAt = now;
+    if (this.kickoffAt) {
+      if (now < this.kickoffAt) return;
+      this.kickoffAt = 0;
+      Object.assign(b, ballSpot(), { vx: 0, vy: 0 });
+      this.ballSent = true;
+      return;
+    }
+    if (dt <= 0) return;
+    // touches: walking into the ball pushes it ahead of you
+    for (const s of this.seats.values()) {
+      if (s.area !== "plaza" || !s.peer) continue;
+      const fx = s.x;
+      const fy = s.y - 3;
+      const dx = b.x - fx;
+      const dy = b.y - fy;
+      const d = Math.hypot(dx, dy);
+      const reach = BALL.radius + 8;
+      if (d >= reach) continue;
+      const ux = d > 0.01 ? dx / d : facing(s.dir)[0];
+      const uy = d > 0.01 ? dy / d : facing(s.dir)[1];
+      const along = b.vx * ux + b.vy * uy;
+      if (along < BALL.dribble) {
+        b.vx += (BALL.dribble - along) * ux;
+        b.vy += (BALL.dribble - along) * uy;
+      }
+      // step out of the player's feet, if the way is clear
+      const nx = fx + ux * reach;
+      const ny = fy + uy * reach;
+      if (!ballBlocked(nx, ny)) {
+        b.x = nx;
+        b.y = ny;
+      }
+      this.lastTouch = s.name;
+    }
+    if (b.vx === 0 && b.vy === 0) return;
+    const keep = Math.pow(BALL.friction, dt);
+    b.vx *= keep;
+    b.vy *= keep;
+    if (Math.hypot(b.vx, b.vy) < 6) {
+      b.vx = 0;
+      b.vy = 0;
+      return;
+    }
+    // move one axis at a time, bouncing off what it hits
+    const nx = b.x + b.vx * dt;
+    if (ballBlocked(nx, b.y)) b.vx = -b.vx * BALL.bounce;
+    else b.x = nx;
+    const ny = b.y + b.vy * dt;
+    if (ballBlocked(b.x, ny)) b.vy = -b.vy * BALL.bounce;
+    else b.y = ny;
+    const side = goalAt(b.x, b.y);
+    if (side) this.scored(side, now);
+  }
+
+  /** The ball is in a net: a point for the other side, then kick-off from the middle. */
+  private scored(side: "left" | "right", now: number): void {
+    const b = this.ball;
+    if (side === "left") b.right++;
+    else b.left++;
+    b.vx = 0;
+    b.vy = 0;
+    this.kickoffAt = now + BALL.goalPauseMs;
+    this.ballSent = true;
+    const by = this.lastTouch;
+    const text = `GOOOL${by ? ` de ${by}` : ""}! Placar: ${b.left} x ${b.right}`;
+    for (const s of this.seats.values()) {
+      if (s.area !== "plaza") continue;
+      s.peer?.send({ t: "goal", d: { side, by, left: b.left, right: b.right } });
+      s.peer?.send({ t: "notice", d: { area: "plaza", text } });
+    }
   }
 
   /** Positions of everyone who moved, sent to the players in the same area. */
@@ -317,4 +504,10 @@ export class World {
       if (rows) s.peer?.send({ t: "snap", d: { area: s.area, rows } });
     }
   }
+}
+
+const isArthur = (look: Look) => look.kind === "crew" && look.id === "arthur";
+
+function facing(dir: (typeof DIRS)[number]): [number, number] {
+  return dir === "up" ? [0, -1] : dir === "down" ? [0, 1] : dir === "left" ? [-1, 0] : [1, 0];
 }

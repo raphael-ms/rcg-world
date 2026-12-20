@@ -20,7 +20,41 @@ export const WORLD = {
   bubbleMs: 6000,
   /** Seconds a dropped player keeps their place while the client reconnects. */
   reconnectSeconds: 20,
+  /** How long Tia Lila's juice keeps someone happy, ms. */
+  happyMs: 60_000,
+  /** How long Arthur stays a buffalo, ms. */
+  buffaloMs: 45_000,
+  /** How close two people must stand to high-five or hug, px (feet to feet). */
+  meetReach: 40,
 } as const;
+
+/** What Tia Lila's juice did to someone: happier, or (Arthur only) a buffalo. */
+export type Effect = "happy" | "buffalo";
+export const EFFECTS: readonly Effect[] = ["happy", "buffalo"];
+
+/** Things two people standing together can do: index 0 on E, index 1 on Q. */
+export const MEETS = [
+  { label: "Toca aqui", emoji: "✋", line: "deu um toca aqui em" },
+  { label: "Abraço", emoji: "🤗", line: "deu um abraço em" },
+] as const;
+
+export function parseMeet(v: unknown): { with: string; kind: number } | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.with !== "string" || o.with.length > 40) return null;
+  if (!Number.isInteger(o.kind) || (o.kind as number) < 0 || (o.kind as number) >= MEETS.length) return null;
+  return { with: o.with, kind: o.kind as number };
+}
+
+/** The ball on the court: position, velocity, and the score. */
+export interface BallState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  left: number;
+  right: number;
+}
 
 /**
  * Player-made avatars from Orla's avatar builder. Keep these lists in step with
@@ -103,6 +137,8 @@ export interface PlayerInfo {
   moving: boolean;
   /** The game this player has open in another tab, if any. */
   playing: GameId | null;
+  /** Tia Lila's juice at work, if any. */
+  effect: Effect | null;
 }
 
 export interface ChatLine {
@@ -138,6 +174,12 @@ export interface ClientMessages {
   emote: { e: number };
   /** I started or stopped writing a chat line. */
   typing: { on: boolean };
+  /** At Tia Lila's counter: drink the juice. */
+  drink: Record<string, never>;
+  /** On the court: kick the ball the way I'm facing. */
+  kick: Record<string, never>;
+  /** Standing next to someone: a high five (0) or a hug (1), by MEETS index. */
+  meet: { with: string; kind: number };
 }
 
 /** Messages the server sends. */
@@ -158,6 +200,14 @@ export interface ServerMessages {
   emote: { id: string; area: AreaId; e: number };
   /** Someone in an area started or stopped writing (never sent back to them). */
   typing: { id: string; area: AreaId; on: boolean };
+  /** Someone in an area drank Tia Lila's juice (sent to everyone there, them included). */
+  drank: { id: string; area: AreaId; effect: Effect };
+  /** The ball, to everyone in the plaza while it moves (and on arriving there). */
+  ball: BallState;
+  /** A goal: which net, who kicked it last, and the new score. */
+  goal: { side: "left" | "right"; by: string; left: number; right: number };
+  /** Two people in an area high-fived or hugged. */
+  met: { a: string; b: string; area: AreaId; kind: number };
 }
 
 /** Why a join was refused. */
