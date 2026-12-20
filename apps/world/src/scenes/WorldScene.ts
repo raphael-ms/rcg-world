@@ -162,6 +162,7 @@ export class WorldScene extends Phaser.Scene {
         }
         this.syncPeople();
         this.updateDoorLabels();
+        if (!before || before.area !== p.area || before.playing !== p.playing) this.refreshStatus();
       }),
       on("snap", ({ area, rows }) => {
         if (area !== this.area) return;
@@ -190,6 +191,14 @@ export class WorldScene extends Phaser.Scene {
   private refreshStatus(): void {
     const { client, hud } = this.data_;
     hud.setStatus(client.status, this.roster.size, () => this.data_.reconnect());
+    const rows = [...this.roster.values()]
+      .sort((a, b) => Number(b.id === client.id) - Number(a.id === client.id) || a.name.localeCompare(b.name))
+      .map((p) => ({
+        name: p.name,
+        where: p.playing ? `jogando ${GAMES[p.playing].title}` : AREAS[p.area].name,
+        me: p.id === client.id,
+      }));
+    hud.setRoster(client.status === "online" ? rows : []);
   }
 
   /** Make sure exactly the people in my area have sprites. */
