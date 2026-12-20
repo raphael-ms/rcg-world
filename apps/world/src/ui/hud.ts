@@ -1,3 +1,4 @@
+import { EMOTES } from "@vb/world-shared";
 import type { ConnectionStatus } from "../net/WorldClient.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -141,5 +142,21 @@ export class Hud {
       this.who.classList.add("hidden");
       this.status.classList.remove("open");
     }
+  }
+
+  /** The emote buttons over the chat box (keys 1–4 do the same). */
+  onEmote(cb: (i: number) => void): void {
+    const bar = $("emotes");
+    bar.replaceChildren(
+      ...EMOTES.map((emoji, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = emoji;
+        b.title = `${emoji} (tecla ${i + 1})`;
+        b.addEventListener("pointerdown", (e) => e.stopPropagation());
+        b.addEventListener("click", () => cb(i));
+        return b;
+      }),
+    );
   }
 }

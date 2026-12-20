@@ -190,6 +190,10 @@ export class WorldClient {
     this.send("look", { name, look });
   }
 
+  emote(e: number): void {
+    this.send("emote", { e });
+  }
+
   playing(game: GameId | null): void {
     this.send("playing", { game });
   }
