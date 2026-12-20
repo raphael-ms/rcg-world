@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { SFX } from "../audio/sfx.ts";
 import { COLORS, pixelSafe, text } from "./text.ts";
 import type { MenuAction } from "./MenuInput.ts";
 
@@ -32,6 +33,7 @@ export class Menu {
   }
 
   handle(actions: Set<MenuAction>): void {
+    if (actions.size) SFX.menu();
     const n = this.items.length;
     const move = (d: number) => {
       for (let k = 0; k < n; k++) {

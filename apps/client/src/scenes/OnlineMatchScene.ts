@@ -62,6 +62,7 @@ export class OnlineMatchScene extends Phaser.Scene {
       if (first) {
         this.view = new ArenaView(this, msg.state);
         this.hud = new Hud(this, msg.state);
+        this.game.events.emit("match-start", msg.state);
       }
       this.view!.onEvents(msg.state, msg.events);
       bannerForEvents(this.banner, msg.state, msg.events, (id) => msg.state.players.find((p) => p.id === id)!.character.toUpperCase());

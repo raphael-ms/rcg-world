@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { BALANCE, type CharacterId } from "@vb/data";
 import type { GameState, MatchConfig, Mode, SimEvent } from "@vb/sim";
-import { KeyState, P1_KEYS, P2_KEYS, SOLO_KEYS, gamepadCommand, keyboardCommand, mergeCommands, type KeyLayout } from "../input/keys.ts";
+import { KeyState, P1_KEYS, P2_KEYS, gamepadCommand, soloKeys, keyboardCommand, mergeCommands, type KeyLayout } from "../input/keys.ts";
 import { LocalMatch, type CommandSource } from "../match/LocalMatch.ts";
 import { botSource } from "../match/bots.ts";
 import { ArenaView } from "../render/ArenaView.ts";
@@ -30,11 +30,11 @@ export interface MatchSceneData {
 export function commandSourceFor(slot: LocalSlot): CommandSource {
   if (slot.control === "bot") return botSource(slot.difficulty ?? "normal");
   const k: KeyState = sharedKeys();
-  const layouts: Partial<Record<Control, KeyLayout>> = { solo: SOLO_KEYS, p1: P1_KEYS, p2: P2_KEYS };
+  const layouts: Partial<Record<Control, () => KeyLayout>> = { solo: soloKeys, p1: () => P1_KEYS, p2: () => P2_KEYS };
   const layout = layouts[slot.control];
   const pad = slot.control.startsWith("pad") ? Number(slot.control.slice(3)) : slot.control === "solo" ? 0 : -1;
   return () => {
-    const fromKeys = layout ? keyboardCommand(k, layout) : { dx: 0 as const, dy: 0 as const, bomb: false, action: false };
+    const fromKeys = layout ? keyboardCommand(k, layout()) : { dx: 0 as const, dy: 0 as const, bomb: false, action: false };
     return mergeCommands(fromKeys, pad >= 0 ? gamepadCommand(pad) : null);
   };
 }

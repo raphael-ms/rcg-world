@@ -9,6 +9,8 @@ import { LobbyScene } from "./scenes/LobbyScene.ts";
 import { MatchScene } from "./scenes/MatchScene.ts";
 import { OnlineMatchScene } from "./scenes/OnlineMatchScene.ts";
 import { OnlineScene } from "./scenes/OnlineScene.ts";
+import { OptionsScene } from "./scenes/OptionsScene.ts";
+import { installAudio } from "./audio/director.ts";
 import { ResultsScene } from "./scenes/ResultsScene.ts";
 import { TitleScene } from "./scenes/TitleScene.ts";
 import { connection } from "./net/Connection.ts";
@@ -28,9 +30,10 @@ async function start() {
     backgroundColor: "#14101f",
     scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER },
     input: { gamepad: true },
-    scene: [BootScene, TitleScene, LocalSetupScene, CharacterSelectScene, MatchScene, OnlineScene, LobbyScene, OnlineMatchScene, ResultsScene, GalleryScene],
+    scene: [BootScene, TitleScene, LocalSetupScene, CharacterSelectScene, MatchScene, OnlineScene, LobbyScene, OnlineMatchScene, OptionsScene, ResultsScene, GalleryScene],
   });
   installIntegerScaling(game);
+  installAudio(game);
   // Handles for the end-to-end tests and for debugging in the console.
   Object.assign(window, { game, vbConnection: connection });
 }
