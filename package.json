@@ -9,7 +9,8 @@
     "build": "pnpm build:atlas && pnpm --filter @vb/client build",
     "build:atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-tiles.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck"
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @vb/client typecheck",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
