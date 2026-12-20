@@ -202,6 +202,9 @@ importers:
       '@vb/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@vb/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@vb/sim':
         specifier: workspace:*
         version: link:../../packages/sim
