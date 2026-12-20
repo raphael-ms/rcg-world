@@ -1,0 +1,20 @@
+# Client: static site built from apps/client.
+# Set VITE_SERVER_URL in Netlify (Site configuration > Environment variables) to the game
+# server's WebSocket URL, for example wss://visconde-battle.fly.dev
+[build]
+  command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @vb/client build"
+  publish = "apps/client/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Private build: the characters are real people, so keep it out of search engines.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

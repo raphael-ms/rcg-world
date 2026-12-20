@@ -1,0 +1,7 @@
+**/node_modules
+apps/client
+assets
+docs
+e2e
+.git
+.tmp
