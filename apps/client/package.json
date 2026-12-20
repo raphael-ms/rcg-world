@@ -1,0 +1,26 @@
+{
+  "name": "@vb/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "atlas": "tsx ../../scripts/build-atlas.ts",
+    "dev": "pnpm atlas && vite",
+    "build": "pnpm atlas && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^5.2.0",
+    "@fontsource/press-start-2p": "^5.2.0",
+    "@vb/ai": "workspace:*",
+    "@vb/data": "workspace:*",
+    "@vb/sim": "workspace:*",
+    "phaser": "~3.90.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4"
+  }
+}
