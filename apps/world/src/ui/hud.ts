@@ -20,6 +20,7 @@ export class Hud {
 
   constructor(onSend: (text: string) => void) {
     $("hud").classList.remove("hidden");
+    if (matchMedia("(pointer: coarse)").matches) this.chatInput.placeholder = "toque para conversar";
     this.statusText.addEventListener("click", () => {
       if (this.status.dataset.s !== "online") return;
       this.whoOpen = !this.whoOpen;
