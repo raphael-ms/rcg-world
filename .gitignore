@@ -11,3 +11,4 @@ test-results/
 .vite/
 .claude/settings.local.json
 apps/client/public/assets/gen/
+.vitest/
