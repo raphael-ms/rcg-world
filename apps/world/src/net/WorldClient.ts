@@ -32,7 +32,7 @@ export class WorldClient {
     const client = new Client(SERVER_URL);
     try {
       // the host may be asleep (free plans): give it time to wake up
-      this.room = await withTimeout(client.joinOrCreate("world", { name, look }), 45_000);
+      this.room = await withTimeout(client.joinOrCreate("world", { name, look, device: deviceId() }), 45_000);
     } catch (e) {
       this.setStatus("offline");
       const msg = e instanceof Error ? e.message : String(e);
@@ -95,6 +95,28 @@ export class WorldClient {
   playing(game: GameId | null): void {
     this.send("playing", { game });
   }
+}
+
+/** A random id for this browser, so a refresh replaces its old seat instead of being "taken". */
+function deviceId(): string {
+  const KEY = "visconde-world-device";
+  let id = "";
+  try {
+    id = localStorage.getItem(KEY) ?? "";
+  } catch {
+    /* private mode */
+  }
+  if (!/^[a-z0-9]{8,40}$/.test(id)) {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    id = Array.from(a, (b) => (b % 36).toString(36)).join("");
+    try {
+      localStorage.setItem(KEY, id);
+    } catch {
+      /* this session only */
+    }
+  }
+  return id;
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

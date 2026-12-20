@@ -18,10 +18,10 @@ afterAll(async () => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A connected player that records every message it receives. */
-async function join(look: object, name = "") {
+async function join(look: object, name = "", device?: string) {
   const client = new Client(`http://127.0.0.1:${PORT}`);
   const inbox: { type: string; msg: any }[] = [];
-  const room: Room = await client.joinOrCreate("world", { look, name });
+  const room: Room = await client.joinOrCreate("world", { look, name, device });
   room.onMessage("*", (type, msg) => inbox.push({ type: String(type), msg }));
   const wait = async <K extends keyof ServerMessages>(type: K, pred: (m: ServerMessages[K]) => boolean = () => true, ms = 2000) => {
     const end = Date.now() + ms;
@@ -58,6 +58,19 @@ describe("world room", () => {
     await a.room.leave();
     const again = await join({ kind: "crew", id: "beto" });
     await again.room.leave();
+  });
+
+  it("lets the same browser take back its crew member after a refresh", async () => {
+    const watcher = await join(custom, "Watcher");
+    const first = await join({ kind: "crew", id: "raphael" }, "", "device00001");
+    // the first tab vanishes without leaving (a refresh): its seat is held for reconnection
+    await first.room.leave(false);
+    await expect(join({ kind: "crew", id: "raphael" }, "", "otherdevice9")).rejects.toThrow(/taken/);
+    const second = await join({ kind: "crew", id: "raphael" }, "", "device00001");
+    await watcher.wait("left", (m) => m.id === first.room.sessionId);
+    const roster = (await second.wait("welcome")).players.filter((p: PlayerInfo) => p.name === "Raphael");
+    expect(roster).toHaveLength(1);
+    await Promise.all([second.room.leave(), watcher.room.leave()]);
   });
 
   it("broadcasts cleaned chat and keeps a short history for newcomers", async () => {

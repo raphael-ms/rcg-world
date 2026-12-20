@@ -10,6 +10,7 @@ import {
   collides,
   doorTiles,
   parseGame,
+  parseDevice,
   parseLook,
   parseMove,
   parseTravel,
@@ -24,6 +25,7 @@ import {
 import { characterById } from "@vb/data";
 
 interface Seat extends PlayerInfo {
+  device: string | null;
   lastMoveAt: number;
   chatTimes: number[];
   dirty: boolean;
@@ -74,6 +76,9 @@ export class WorldRoom extends Room {
   override onJoin(client: Client, options: Partial<JoinOptions> = {}): void {
     const look = parseLook(options.look);
     if (!look) throw new Error(JOIN_ERRORS.badLook);
+    const device = parseDevice(options.device);
+    // the same browser joining again (a refresh, a second tab) takes over its old seat
+    if (device) for (const s of [...this.seats.values()]) if (s.device === device) this.evict(s.id);
     if (this.crewTaken(look)) throw new Error(JOIN_ERRORS.taken);
     const name = this.nameFor(look, options.name);
     const spawn = spawnPoint("plaza", undefined, this.seats.size);
@@ -81,6 +86,7 @@ export class WorldRoom extends Room {
       id: client.sessionId,
       name,
       look,
+      device,
       area: "plaza",
       x: spawn.x,
       y: spawn.y,
@@ -104,9 +110,20 @@ export class WorldRoom extends Room {
     }
   }
 
+  override onReconnect(client: Client): void {
+    // the seat was taken over by a newer join from the same browser
+    if (!this.seats.has(client.sessionId)) client.leave();
+  }
+
   override onLeave(client: Client): void {
     if (!this.seats.delete(client.sessionId)) return;
     this.broadcast("left", { id: client.sessionId });
+  }
+
+  private evict(id: string): void {
+    this.seats.delete(id);
+    this.broadcast("left", { id });
+    this.clients.find((c) => c.sessionId === id)?.leave();
   }
 
   /** For tests: a fake clock. */

@@ -118,7 +118,12 @@ export type SnapRow = [string, number, number, number, number];
 export interface JoinOptions {
   name: string;
   look: Look;
+  /** A random id kept by the browser: joining again from it replaces its old seat. */
+  device?: string;
 }
+
+const DEVICE_RE = /^[a-z0-9]{8,40}$/;
+export const parseDevice = (v: unknown): string | null => (typeof v === "string" && DEVICE_RE.test(v) ? v : null);
 
 /** Messages the client sends. */
 export interface ClientMessages {
