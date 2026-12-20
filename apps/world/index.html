@@ -23,6 +23,13 @@
       #status[data-s="online"] .dot { background: #4ccb5a; }
       #status[data-s="connecting"] .dot, #status[data-s="reconnecting"] .dot { background: #f2c230; }
       #status[data-s="offline"] .dot { background: #e5483e; }
+      #status[data-s="online"] #status-text { cursor: pointer; }
+      #status[data-s="online"] #status-text::after { content: " +"; }
+      #status.open #status-text::after { content: " -"; }
+      #who { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow-y: auto; min-width: 180px; }
+      #who li { padding: 4px 0; border-top: 1px solid rgba(255,255,255,.12); }
+      #who b { display: block; font-weight: normal; color: var(--ink); }
+      #who span { display: block; opacity: .7; font-size: 8px; margin-top: 2px; }
       #status button { margin-top: 6px; font-size: 8px; padding: 4px 6px; background: #3a2e58; color: var(--ink); border: 2px solid var(--edge); cursor: pointer; display: block; width: 100%; }
       #prompt { position: absolute; bottom: 30%; left: 50%; transform: translateX(-50%); padding: 10px 14px; font-size: 11px; line-height: 1.7; text-align: center; cursor: pointer; }
       #prompt small { display: block; font-size: 8px; color: var(--mute); }
@@ -73,7 +80,7 @@
     <div id="game"></div>
     <div id="hud" class="hidden">
       <div id="banner" class="px-panel" style="opacity: 0"></div>
-      <div id="status" class="px-panel" data-s="offline"><span class="dot"></span><span id="status-text">offline</span></div>
+      <div id="status" class="px-panel" data-s="offline"><span class="dot"></span><span id="status-text">offline</span><ul id="who" class="hidden"></ul></div>
       <div id="prompt" class="px-panel hidden"></div>
       <div id="toast" class="px-panel" style="opacity: 0"></div>
       <div id="chat">
