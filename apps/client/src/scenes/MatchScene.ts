@@ -82,10 +82,15 @@ export class MatchScene extends Phaser.Scene {
   }
 
   create(data: Partial<MatchSceneData>): void {
-    const config = data.config ?? { mode: "standard" as const, arena: "castelo" };
-    const slots = data.slots ?? [
-      { character: "calebe" as const, control: "solo" as const },
-      { character: "rodrigo" as const, control: "bot" as const },
+    // Dev shortcut: ?scene=Match&arena=quadra&mode=battle8&bots=4
+    const params = new URLSearchParams(location.search);
+    const devMode = params.get("mode") === "battle8" ? ("battle8" as const) : ("standard" as const);
+    const config = data.config ?? { mode: devMode, arena: params.get("arena") ?? "castelo" };
+    const cast = ["calebe", "rodrigo", "beto", "marcus", "almerindo", "raphael", "arthur", "guilherme"] as const;
+    const devBots = Math.min(Number(params.get("bots") ?? 1), devMode === "battle8" ? 7 : 4);
+    const slots: LocalSlot[] = data.slots ?? [
+      { character: "calebe", control: "solo" },
+      ...Array.from({ length: devBots }, (_, i) => ({ character: cast[i + 1]!, control: "bot" as const })),
     ];
     this.data2 = { config, slots, setup: data.setup, seed: data.seed };
     this.paused = false;
