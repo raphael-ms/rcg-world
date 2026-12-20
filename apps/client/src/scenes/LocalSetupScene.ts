@@ -6,7 +6,8 @@ import { MenuInput } from "../ui/MenuInput.ts";
 import { COLORS, text } from "../ui/text.ts";
 import { VIEW, fitGame } from "../view.ts";
 
-export type Difficulty = "easy" | "normal" | "hard";
+export type { Difficulty } from "@vb/ai";
+import type { Difficulty } from "@vb/ai";
 export const DIFFICULTIES: Difficulty[] = ["easy", "normal", "hard"];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "FÁCIL", normal: "NORMAL", hard: "DIFÍCIL" };
 

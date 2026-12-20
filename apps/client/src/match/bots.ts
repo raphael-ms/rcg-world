@@ -1,9 +1,11 @@
-import { IDLE } from "@vb/sim";
+import { Bot, type Difficulty } from "@vb/ai";
 import type { CommandSource } from "./LocalMatch.ts";
-import type { Difficulty } from "../scenes/LocalSetupScene.ts";
 
-/** Placeholder until the CPU bots arrive: stands still. */
+/** A CPU player. The bot is created on first use, once its player id is known. */
 export function botSource(difficulty: Difficulty): CommandSource {
-  void difficulty;
-  return () => IDLE;
+  let bot: Bot | null = null;
+  return (state, playerId) => {
+    bot ??= new Bot(playerId, difficulty, (Math.random() * 2 ** 31) | 0);
+    return bot.command(state);
+  };
 }
