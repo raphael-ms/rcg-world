@@ -8,12 +8,15 @@ import { World } from "./world/World.ts";
 import { attachWorld } from "./world/attach.ts";
 
 const ROOM_IDLE_MS = 5 * 60_000;
+const ARENA_HOLD_MS = 90_000;
 
 export interface GameServer {
   port: number;
   rooms: Map<string, Room>;
   /** The open world (Praça do Visconde), on the /world WebSocket path. */
   world: World;
+  /** The battle lobby shared by everyone at the world's arena cabinets. */
+  openBattle(): string;
   close(): Promise<void>;
 }
 
@@ -42,7 +45,21 @@ function parse(raw: unknown): ClientMsg | null {
 export function createServer(port: number, allowedOrigins: string[] = []): Promise<GameServer> {
   const rooms = new Map<string, Room>();
   const idleSince = new Map<string, number>();
-  const world = new World();
+  // Rooms opened from the world's arena wait a little for their first player to arrive.
+  const held = new Map<string, number>();
+  let arenaCode: string | null = null;
+  const openBattle = (): string => {
+    let room = arenaCode ? rooms.get(arenaCode) : undefined;
+    if (!room || room.phase !== "lobby" || room.members.length >= room.capacity()) {
+      const code = newCode(rooms);
+      room = new Room(code);
+      rooms.set(code, room);
+      arenaCode = code;
+    }
+    held.set(room.code, Date.now() + ARENA_HOLD_MS);
+    return room.code;
+  };
+  const world = new World(undefined, openBattle);
 
   const http: Server = createHttpServer((req, res) => {
     if (req.url === "/health") {
@@ -123,9 +140,10 @@ export function createServer(port: number, allowedOrigins: string[] = []): Promi
       if (room.empty) {
         const since = idleSince.get(code) ?? now;
         idleSince.set(code, since);
-        if (now - since > ROOM_IDLE_MS || room.members.length === 0) {
+        if ((now - since > ROOM_IDLE_MS || room.members.length === 0) && (held.get(code) ?? 0) < now) {
           rooms.delete(code);
           idleSince.delete(code);
+          held.delete(code);
         }
       } else idleSince.delete(code);
     }
@@ -139,6 +157,7 @@ export function createServer(port: number, allowedOrigins: string[] = []): Promi
         port: actual,
         rooms,
         world,
+        openBattle,
         close: () =>
           new Promise<void>((done) => {
             clearInterval(loop);
