@@ -146,6 +146,23 @@ export interface ServerMessages {
   correct: { x: number; y: number };
 }
 
+/** Why a join was refused. */
+export type JoinErrorCode = "taken" | "bad-look" | "full";
+
+/** On the wire, every message is `{ t, d }`: a type and its payload. */
+export type WorldClientMsg =
+  | { t: "join"; d: JoinOptions }
+  | { t: "ping" }
+  | { [K in keyof ClientMessages]: { t: K; d: ClientMessages[K] } }[keyof ClientMessages];
+
+export type WorldServerMsg =
+  | { t: "error"; d: { code: JoinErrorCode } }
+  | { t: "pong" }
+  | { [K in keyof ServerMessages]: { t: K; d: ServerMessages[K] } }[keyof ServerMessages];
+
+/** The WebSocket path of the world on the game server. */
+export const WORLD_PATH = "/world";
+
 export function parseMove(v: unknown): ClientMessages["move"] | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
