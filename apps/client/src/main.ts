@@ -17,7 +17,7 @@ async function start() {
     pixelArt: true,
     roundPixels: true,
     backgroundColor: "#14101f",
-    scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
+    scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER },
     input: { gamepad: true },
     scene: [BootScene, GalleryScene],
   });
