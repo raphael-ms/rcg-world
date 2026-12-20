@@ -14,9 +14,17 @@ export class Hud {
   private bannerTimer = 0;
   private toastTimer = 0;
   private retryBtn: HTMLButtonElement | null = null;
+  private who = $("who");
+  private whoOpen = false;
 
   constructor(onSend: (text: string) => void) {
     $("hud").classList.remove("hidden");
+    this.statusText.addEventListener("click", () => {
+      if (this.status.dataset.s !== "online") return;
+      this.whoOpen = !this.whoOpen;
+      this.who.classList.toggle("hidden", !this.whoOpen);
+      this.status.classList.toggle("open", this.whoOpen);
+    });
     this.chatInput.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Enter") {
@@ -113,6 +121,25 @@ export class Hud {
     } else {
       this.retryBtn?.remove();
       this.retryBtn = null;
+    }
+  }
+
+  /** The who's-online list under the status box: one row per person, me first. */
+  setRoster(rows: { name: string; where: string; me: boolean }[]): void {
+    const items = rows.map(({ name, where, me }) => {
+      const li = document.createElement("li");
+      const b = document.createElement("b");
+      b.textContent = me ? `${name} (você)` : name;
+      const span = document.createElement("span");
+      span.textContent = where;
+      li.append(b, span);
+      return li;
+    });
+    this.who.replaceChildren(...items);
+    if (this.status.dataset.s !== "online" && this.whoOpen) {
+      this.whoOpen = false;
+      this.who.classList.add("hidden");
+      this.status.classList.remove("open");
     }
   }
 }
