@@ -4,7 +4,11 @@ import { saoPauloHour, skyAt } from "../gfx/daylight.ts";
 import { characterById, type CharacterId } from "@vb/data";
 import {
   AREAS,
+  BALL,
+  BUILDING_LETTERS,
   DIRS,
+  MEETS,
+  courtRect,
   EMOTES,
   TILE,
   WORLD,
@@ -20,12 +24,14 @@ import {
   type ChatLine,
   type Dir,
   type GameId,
+  type BallState,
+  type Effect,
   type Interactable,
   type PlayerInfo,
   type ServerMessages,
 } from "@vb/world-shared";
 import { FONT, GAMES } from "../config.ts";
-import { SINGLE_TILE_OBJECTS, buildGround, groundFrame, hash2, objectTexture, type GroundKey } from "../gfx/worldArt.ts";
+import { SINGLE_TILE_OBJECTS, ballTexture, buildGround, groundFrame, hash2, objectTexture, type GroundKey } from "../gfx/worldArt.ts";
 import type { WorldClient } from "../net/WorldClient.ts";
 import type { Hud } from "../ui/hud.ts";
 import type { Me } from "../ui/picker.ts";
@@ -41,7 +47,12 @@ export interface WorldData {
   reconnect: () => void;
 }
 
-const OBJECT_TILES = new Set(["T", "l", "b", "M", "F", "O", "R", "A", "X", "G", "s", "p", "t", "k", "K", "c", "y", "v", "P"]);
+const OBJECT_TILES = new Set(["T", "l", "b", "M", "F", "O", "R", "A", "X", "G", "s", "p", "t", "k", "K", "c", "y", "v", "P", "I", "S", "L", "n", "a", "j", "q", "u", "g", "J", "Y"]);
+
+/** What Arthur shouts when he turns into the buffalo. */
+const BUFFALO_CRY = characterById("arthur").catchphrases[0] ?? "Eu sou um búfalo animal!";
+
+type Near = Interactable | { kind: "ball" } | { kind: "person"; who: Person };
 
 export class WorldScene extends Phaser.Scene {
   private data_!: WorldData;
@@ -55,7 +66,11 @@ export class WorldScene extends Phaser.Scene {
   private traveling = false;
   private travelTimer: Phaser.Time.TimerEvent | null = null;
   private busy = false;
-  private near: Interactable | null = null;
+  private near: Near | null = null;
+  /** The ball: its sprite and shadow (plaza only), and recent states to draw it smoothly. */
+  private ball: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Ellipse; board: Phaser.GameObjects.Text } | null = null;
+  private ballBuf: (BallState & { t: number })[] = [];
+  private score = { left: 0, right: 0 };
   private lastSent = "";
   private sendAcc = 0;
   private playing: GameId | null = null;
@@ -89,6 +104,9 @@ export class WorldScene extends Phaser.Scene {
       } else if (e.key === "e" || e.key === "E" || e.key === " ") {
         e.preventDefault();
         this.interact();
+      } else if (e.key === "q" || e.key === "Q") {
+        e.preventDefault();
+        this.meetNearest(1);
       } else if (e.key === "m" || e.key === "M") {
         hud.toast(sfx.toggle() ? "Som desligado (M liga de novo)" : "Som ligado");
       } else if (e.key >= "1" && e.key <= String(EMOTES.length)) {
@@ -107,7 +125,7 @@ export class WorldScene extends Phaser.Scene {
     // me, until the server says otherwise
     const id = client.id ?? "me";
     const start = spawnPoint("plaza");
-    const mine: PlayerInfo = { id, name: this.data_.me.name, look: this.data_.me.look, area: "plaza", x: start.x, y: start.y, dir: "down", moving: false, playing: null };
+    const mine: PlayerInfo = { id, name: this.data_.me.name, look: this.data_.me.look, area: "plaza", x: start.x, y: start.y, dir: "down", moving: false, playing: null, effect: null };
     this.roster.set(id, mine);
     this.me = new Person(this, mine, true);
     this.buildArea("plaza");
@@ -212,6 +230,34 @@ export class WorldScene extends Phaser.Scene {
         this.traveling = false;
       }),
       on("status", () => this.refreshStatus()),
+      on("drank", ({ id, area, effect }) => {
+        if (area === this.area) this.celebrate(this.personFor(id), effect);
+      }),
+      on("met", ({ a, b, area, kind }) => {
+        if (area !== this.area || !MEETS[kind]) return;
+        const pa = this.personFor(a);
+        const pb = this.personFor(b);
+        if (!pa || !pb) return;
+        for (const [p, q] of [[pa, pb], [pb, pa]] as const) {
+          // turn to face each other (remote people turn on their next snapshot anyway)
+          if (p.isMe) p.setPose(p.x, p.y, Math.abs(q.x - p.x) > Math.abs(q.y - p.y) ? (q.x < p.x ? "left" : "right") : q.y < p.y ? "up" : "down", false);
+          p.emote(MEETS[kind]!.emoji);
+        }
+        sfx.meet();
+      }),
+      on("ball", (b) => {
+        if (this.area !== "plaza") return;
+        this.ballBuf.push({ ...b, t: performance.now() });
+        if (this.ballBuf.length > 20) this.ballBuf.shift();
+        this.setScore(b.left, b.right);
+      }),
+      on("goal", ({ by, left, right }) => {
+        if (this.area !== "plaza") return;
+        this.setScore(left, right);
+        sfx.goal();
+        this.cameras.main.flash(250, 255, 240, 160);
+        hud.toast(`GOOOL${by ? ` de ${by}` : ""}! ${left} x ${right}`, 3500);
+      }),
     );
   }
 
@@ -226,6 +272,117 @@ export class WorldScene extends Phaser.Scene {
         me: p.id === client.id,
       }));
     hud.setRoster(client.status === "online" ? rows : []);
+  }
+
+  private personFor(id: string): Person | undefined {
+    return id === this.data_.client.id ? this.me : this.people.get(id);
+  }
+
+  /** Tia Lila's juice kicking in: a big smile, or the Búfalo Animal. */
+  private celebrate(who: Person | undefined, effect: Effect): void {
+    if (!who) return;
+    if (effect === "buffalo") {
+      who.emote("🐃");
+      who.say(BUFFALO_CRY);
+      sfx.roar();
+      this.cameras.main.shake(400, 0.006);
+    } else {
+      who.emote("😄");
+      sfx.gulp();
+    }
+  }
+
+  /** The person standing closest to me, if close enough to high-five. */
+  private nearestPerson(): Person | null {
+    let best: Person | null = null;
+    let bestD: number = WORLD.meetReach;
+    for (const p of this.people.values()) {
+      const d = Math.hypot(p.x - this.me.x, p.y - this.me.y);
+      if (d <= bestD) {
+        best = p;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private meetNearest(kind: number): void {
+    const who = this.nearestPerson();
+    const { client, hud } = this.data_;
+    if (!who || this.busy) return;
+    if (client.status !== "online") {
+      hud.toast("Offline: ninguém aqui para cumprimentar.");
+      return;
+    }
+    client.meet(who.info.id, kind);
+  }
+
+  private ballNear(): boolean {
+    if (this.area !== "plaza" || !this.ball) return false;
+    return Math.hypot(this.ball.img.x - this.me.x, this.ball.img.y - (this.me.y - 4)) <= BALL.kickReach;
+  }
+
+  private setScore(left: number, right: number): void {
+    this.score = { left, right };
+    this.ball?.board.setText(`${left}  x  ${right}`);
+  }
+
+  /** The court: its lines, the scoreboard, and the ball (drawn in the past, between snapshots). */
+  private buildCourt(): void {
+    const r = courtRect();
+    const x0 = r.x * TILE;
+    const y0 = r.y * TILE;
+    const w = r.w * TILE;
+    const h = r.h * TILE;
+    const g = this.add.graphics().setDepth(-9000);
+    g.lineStyle(2, 0xfcfcfc, 0.85);
+    g.strokeRect(x0 + 6, y0 + 6, w - 12, h - 12);
+    g.lineBetween(x0 + w / 2, y0 + 6, x0 + w / 2, y0 + h - 6);
+    g.strokeCircle(x0 + w / 2, y0 + h / 2, 34);
+    g.fillStyle(0xfcfcfc, 0.9).fillCircle(x0 + w / 2, y0 + h / 2, 2.5);
+    const box = TILE * 3;
+    g.strokeRect(x0 + 6, y0 + h / 2 - box, TILE * 3, box * 2);
+    g.strokeRect(x0 + w - 6 - TILE * 3, y0 + h / 2 - box, TILE * 3, box * 2);
+    this.areaObjects.push(g);
+    const board = this.add
+      .text(x0 + w / 2, y0 - TILE - 4, `${this.score.left}  x  ${this.score.right}`, { fontFamily: FONT, fontSize: "10px", color: "#f2c230", backgroundColor: "#1c1018", padding: { x: 6, y: 4 }, resolution: textRes() })
+      .setOrigin(0.5, 1)
+      .setDepth(90_000);
+    const shadow = this.add.ellipse(0, 0, 9, 4, 0x000000, 0.3).setDepth(-8000);
+    const img = this.add.image(0, 0, ballTexture(this)).setOrigin(0.5, 0.5);
+    this.areaObjects.push(board, shadow, img);
+    this.ball = { img, shadow, board };
+    const spot = { x: x0 + w / 2, y: y0 + h / 2 };
+    this.placeBall(spot.x, spot.y, 0);
+  }
+
+  private placeBall(x: number, y: number, spin: number): void {
+    if (!this.ball) return;
+    this.ball.img.setPosition(Math.round(x), Math.round(y) - 2).setDepth(y).setAngle(spin);
+    this.ball.shadow.setPosition(Math.round(x), Math.round(y) + 2);
+  }
+
+  private drawBall(now: number): void {
+    const b = this.ballBuf;
+    if (!this.ball || !b.length) return;
+    const rt = now - WORLD.interpDelayMs;
+    while (b.length > 2 && b[1]!.t <= rt) b.shift();
+    const a = b[0]!;
+    const n = b[1];
+    let x = a.x;
+    let y = a.y;
+    if (n && rt > a.t) {
+      const k = Math.min(1, (rt - a.t) / Math.max(1, n.t - a.t));
+      x = a.x + (n.x - a.x) * k;
+      y = a.y + (n.y - a.y) * k;
+    } else if (!n && rt > a.t) {
+      // nothing newer yet: roll on for a moment at the last speed
+      const dt = Math.min(0.12, (rt - a.t) / 1000);
+      x = a.x + a.vx * dt;
+      y = a.y + a.vy * dt;
+    }
+    const moved = Math.hypot(x - this.ball.img.x, y + 2 - this.ball.img.y);
+    this.placeBall(x, y, this.ball.img.angle + (x >= this.ball.img.x ? 1 : -1) * moved * 12);
   }
 
   /** Make sure exactly the people in my area have sprites. */
@@ -282,6 +439,8 @@ export class WorldScene extends Phaser.Scene {
     this.areaObjects.forEach((o) => o.destroy());
     this.areaObjects = [];
     this.doorLabels.clear();
+    this.ball = null;
+    this.ballBuf = [];
     this.area = id;
     const a = AREAS[id];
     const { width, height } = areaSize(a);
@@ -305,7 +464,7 @@ export class WorldScene extends Phaser.Scene {
         let w = Math.max(...block.map((c) => c.tx)) - x0 + 1;
         let h = Math.max(...block.map((c) => c.ty)) - y0 + 1;
         let doorTx = 0;
-        if (ch === "O" || ch === "R" || ch === "A") {
+        if (BUILDING_LETTERS.has(ch)) {
           const r = buildingRects().find((b) => b.x === x0 && b.y === y0)!;
           w = r.w;
           h = r.h;
@@ -313,6 +472,8 @@ export class WorldScene extends Phaser.Scene {
           doorTx = door.tx - r.x;
           this.addDoorLabel(r.area, (r.x + r.w / 2) * TILE, r.y * TILE + 22);
         }
+        // the right-hand net faces the other way
+        if (ch === "Y") doorTx = x0 * TILE > courtRect().x * TILE + courtRect().w * TILE / 2 ? 1 : 0;
         const key = objectTexture(this, a.theme, ch, w, h, doorTx);
         if (!key) continue;
         const bottom = (y0 + h) * TILE;
@@ -320,6 +481,7 @@ export class WorldScene extends Phaser.Scene {
         this.areaObjects.push(img);
       }
     }
+    if (id === "plaza") this.buildCourt();
     if (a.theme === "outdoor") this.buildNight(width * TILE, height * TILE);
     this.buildAmbience();
     this.syncPeople();
@@ -464,6 +626,8 @@ export class WorldScene extends Phaser.Scene {
     const c = tileAt(a, tx, ty);
     if (a.theme === "outdoor") {
       if (c === "=" || c === "@" || c === "d") return "path";
+      if (c === "Q" || c === "N" || c === "Y") return (tx + Math.floor(ty / 2)) % 2 ? "court0" : "court1";
+      if (c === "H") return "fence";
       if (c === "f") return hash2(tx, ty) < 0.5 ? "flowers0" : "flowers1";
       if (c === "~" || c === "F") return "water";
       if (c === "h") return "hedge";
@@ -495,7 +659,7 @@ export class WorldScene extends Phaser.Scene {
       const inside = [...this.roster.values()].filter((p) => p.area === area).length;
       const game = AREAS[area].game ? GAMES[AREAS[area].game!] : null;
       const sub = inside ? `${inside} ${inside === 1 ? "pessoa" : "pessoas"} aqui` : game ? game.title : "";
-      label.setText(`${AREAS[area].name}\n${sub}`);
+      label.setText(sub ? `${AREAS[area].name}\n${sub}` : AREAS[area].name);
     }
   }
 
@@ -550,6 +714,7 @@ export class WorldScene extends Phaser.Scene {
       const game = AREAS[area].game;
       if (game === "battle") hud.system("Aperte E num fliperama: todo mundo aqui entra na mesma sala do Visconde Battle.");
       else if (game) hud.system(`Chegue perto ${game === "orla" ? "da TV" : "da mesa de controle"} e aperte E para jogar ${GAMES[game].title}.`);
+      else if (AREAS[area].intro) hud.system(AREAS[area].intro!);
       cam.fadeIn(160, 12, 8, 22);
       this.traveling = false;
     });
@@ -570,6 +735,22 @@ export class WorldScene extends Phaser.Scene {
     const it = this.near;
     if (!it) return;
     const { hud, client } = this.data_;
+    if (it.kind === "person") {
+      this.meetNearest(0);
+      return;
+    }
+    if (it.kind === "ball") {
+      if (client.status !== "online") hud.toast("Offline: a bola só rola com o servidor ligado.");
+      else {
+        client.kick();
+        sfx.kick();
+      }
+      return;
+    }
+    if (it.kind === "juice") {
+      this.drink();
+      return;
+    }
     sfx.open();
     if (it.kind === "mirror") {
       void this.openMirror();
@@ -611,6 +792,23 @@ export class WorldScene extends Phaser.Scene {
     if (document.visibilityState === "visible") return;
     this.unread++;
     document.title = `(${this.unread}) ${this.baseTitle}`;
+  }
+
+  private effectTimer: Phaser.Time.TimerEvent | null = null;
+
+  /** Tia Lila's juice. Online the server decides (and tells the room); offline it's just for me. */
+  private drink(): void {
+    const { client } = this.data_;
+    if (client.status === "online") {
+      client.drink();
+      return;
+    }
+    const isArthur = this.me.info.look.kind === "crew" && this.me.info.look.id === "arthur";
+    const effect: Effect = isArthur ? "buffalo" : "happy";
+    this.me.apply({ ...this.me.info, effect });
+    this.celebrate(this.me, effect);
+    this.effectTimer?.remove();
+    this.effectTimer = this.time.delayedCall(effect === "buffalo" ? WORLD.buffaloMs : WORLD.happyMs, () => this.me.apply({ ...this.me.info, effect: null }));
   }
 
   private onVisible = (): void => {
@@ -698,9 +896,14 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // things to use
-    this.near = this.busy ? null : interactableNear(AREAS[this.area], this.me.x, this.me.y);
+    const thing = this.busy ? null : interactableNear(AREAS[this.area], this.me.x, this.me.y);
+    const friend = this.busy ? null : this.nearestPerson();
+    this.near = thing ?? (!this.busy && this.ballNear() ? { kind: "ball" } : friend ? { kind: "person", who: friend } : null);
     if (!this.near) hud.setPrompt(null);
     else if (this.near.kind === "mirror") hud.setPrompt("<kbd>E</kbd> Trocar de visual<small>escolha outro personagem ou crie um visitante</small>");
+    else if (this.near.kind === "juice") hud.setPrompt("<kbd>E</kbd> Tomar <b>Suco com água de bica</b><small>receita da Tia Lila · deixa você mais feliz</small>");
+    else if (this.near.kind === "ball") hud.setPrompt(`<kbd>E</kbd> Chutar a bola${friend ? ` · <kbd>Q</kbd> ${MEETS[1].label}` : ""}<small>ou ande em cima dela para conduzir</small>`);
+    else if (this.near.kind === "person") hud.setPrompt(`<kbd>E</kbd> ${MEETS[0].label} · <kbd>Q</kbd> ${MEETS[1].label}<small>com ${escapeHtml(this.near.who.info.name)}</small>`);
     else {
       const g = GAMES[this.near.game];
       const how = this.near.game === "battle" ? "todo mundo da arena na mesma sala" : "abre numa nova aba";
@@ -708,6 +911,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     const now = performance.now();
+    this.drawBall(now);
     this.me.update(now);
     for (const p of this.people.values()) p.update(now);
     this.unstackTags();
@@ -730,4 +934,8 @@ export class WorldScene extends Phaser.Scene {
       p.setLift(Math.max(0, lift));
     }
   }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }

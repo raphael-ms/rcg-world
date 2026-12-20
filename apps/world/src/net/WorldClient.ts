@@ -198,6 +198,18 @@ export class WorldClient {
     this.send("emote", { e });
   }
 
+  drink(): void {
+    this.send("drink", {});
+  }
+
+  kick(): void {
+    this.send("kick", {});
+  }
+
+  meet(withId: string, kind: number): void {
+    this.send("meet", { with: withId, kind });
+  }
+
   playing(game: GameId | null): void {
     this.send("playing", { game });
   }

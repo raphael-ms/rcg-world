@@ -12,13 +12,18 @@
  *                    W  wall         G  the game (TV, control desk, arcade cabinet)
  *                    X  Christmas tree   s sofa   p plant   t table   k dog bed
  *                    K  screens      c  console   y  cone   v  vending machine   P trophies
+ *                    I S L  more buildings: the church, Salão do Marcão, Casa de Tia Lila
+ *                    n  pew          a  altar     j  candles   q  speaker   u  DJ booth
+ *                    g  party table  J  Tia Lila's juice (Suco com água de bica)
+ * The football court: Q court (walkable)   N  court gate (players pass, the ball doesn't)
+ *                     H  fence             Y  goal net (stops players, scores for the ball)
  */
 
 export const TILE = 24;
 
-export type AreaId = "plaza" | "orla" | "traffic" | "arena";
+export type AreaId = "plaza" | "orla" | "traffic" | "arena" | "igreja" | "salao" | "lila";
 export type GameId = "orla" | "traffic" | "battle";
-export type Theme = "outdoor" | "house" | "control" | "arena";
+export type Theme = "outdoor" | "house" | "control" | "arena" | "church" | "party";
 
 export interface Area {
   id: AreaId;
@@ -28,6 +33,8 @@ export interface Area {
   rows: readonly string[];
   /** The game its `G` tiles launch. */
   game?: GameId;
+  /** A line in the chat log on walking in. */
+  intro?: string;
 }
 
 export const AREAS: Record<AreaId, Area> = {
@@ -60,7 +67,28 @@ export const AREAS: Record<AreaId, Area> = {
       "h.....T.........ff.==............T.....h",
       "h..........T.......@@..ff..b..~~~......h",
       "h.T....b...........==.........~~~....T.h",
-      "h......................................h",
+      "h..................==..............T...h",
+      "h..................==............T...T.h",
+      "h.IIIIIIII.LLLLLLL.==.SSSSSSSSSS..T....h",
+      "h.IIIIIIII.LLLLLLL.==.SSSSSSSSSS.......h",
+      "h.IIIIIIII.LLLLLLL.==.SSSSSSSSSS....ff.h",
+      "h.IIIdIIII.LLLdLLL.==.SSSSdSSSSS.......h",
+      "h....=........=....==.....=......l.....h",
+      "h======================================h",
+      "h======================================h",
+      "h.l.......T........==.......T........l.h",
+      "h.HHHHHHHHHHHHHHHHHNNHHHHHHHHHHHHHHHHH.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.YQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQY.h",
+      "h.YQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQY.h",
+      "h.YQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQY.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.HQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQH.h",
+      "h.HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH.h",
+      "h...T.......b.......f......b.......T...h",
       "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
     ],
   },
@@ -121,6 +149,63 @@ export const AREAS: Record<AreaId, Area> = {
       "WWWWWWWWeWWWWWWWW",
     ],
   },
+  igreja: {
+    id: "igreja",
+    name: "Igreja do Visconde",
+    theme: "church",
+    intro: "Silêncio, por favor: você está na Igreja do Visconde.",
+    rows: [
+      "WWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWW",
+      "Wj___aaaaa___jW",
+      "W______r______W",
+      "W_nnnn_r_nnnn_W",
+      "W______r______W",
+      "W_nnnn_r_nnnn_W",
+      "W______r______W",
+      "W_nnnn_r_nnnn_W",
+      "Wp_____r_____pW",
+      "WWWWWWWeWWWWWWW",
+    ],
+  },
+  salao: {
+    id: "salao",
+    name: "Salão do Marcão",
+    theme: "party",
+    intro: "Bem-vindo ao Salão do Marcão! A pista de dança é toda sua.",
+    rows: [
+      "WWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWW",
+      "Wq___uuuuuuu___qW",
+      "W_______________W",
+      "W___rrrrrrrrr___W",
+      "Wg__rrrrrrrrr__gW",
+      "Wg__rrrrrrrrr__gW",
+      "W___rrrrrrrrr___W",
+      "W_______________W",
+      "Wq_____________qW",
+      "WWWWWWWWeWWWWWWWW",
+    ],
+  },
+  lila: {
+    id: "lila",
+    name: "Casa de Tia Lila",
+    theme: "house",
+    intro: "A Tia Lila deixou Suco com água de bica no balcão. Chegue perto e aperte E para tomar.",
+    rows: [
+      "WWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWW",
+      "Wp__JJJ_____p_W",
+      "W_____________W",
+      "W__________tt_W",
+      "W___rrrrr__tt_W",
+      "W___rrrrr_____W",
+      "W___rrrrr_____W",
+      "W___sss_______W",
+      "Wp___________pW",
+      "WWWWWWWeWWWWWWW",
+    ],
+  },
 };
 
 export const AREA_IDS = Object.keys(AREAS) as AreaId[];
@@ -130,9 +215,19 @@ export function isAreaId(v: unknown): v is AreaId {
 }
 
 /** The building letter on the plaza for each room. */
-export const BUILDINGS: Record<Exclude<AreaId, "plaza">, string> = { orla: "O", traffic: "R", arena: "A" };
+export const BUILDINGS: Record<Exclude<AreaId, "plaza">, string> = {
+  orla: "O",
+  traffic: "R",
+  arena: "A",
+  igreja: "I",
+  salao: "S",
+  lila: "L",
+};
 
-const WALKABLE = new Set([".", "=", "f", "@", "d", "_", "r", "e"]);
+/** Every building letter on the plaza. */
+export const BUILDING_LETTERS = new Set(Object.values(BUILDINGS));
+
+const WALKABLE = new Set([".", "=", "f", "@", "d", "_", "r", "e", "Q", "N"]);
 
 export const areaSize = (a: Area) => ({ width: a.rows[0]!.length, height: a.rows.length });
 
@@ -212,9 +307,12 @@ export function triggerAt(a: Area, x: number, y: number): Trigger | null {
   return null;
 }
 
-export type Interactable = { kind: "game"; game: GameId; tx: number; ty: number } | { kind: "mirror"; tx: number; ty: number };
+export type Interactable =
+  | { kind: "game"; game: GameId; tx: number; ty: number }
+  | { kind: "mirror"; tx: number; ty: number }
+  | { kind: "juice"; tx: number; ty: number };
 
-/** The nearest game or mirror within reach of the feet, if any. */
+/** The nearest game, mirror or juice within reach of the feet, if any. */
 export function interactableNear(a: Area, x: number, y: number, reach = TILE * 1.25): Interactable | null {
   const tx0 = toTile(x);
   const ty0 = toTile(y - FEET.height / 2);
@@ -223,14 +321,14 @@ export function interactableNear(a: Area, x: number, y: number, reach = TILE * 1
   for (let ty = ty0 - 2; ty <= ty0 + 2; ty++) {
     for (let tx = tx0 - 2; tx <= tx0 + 2; tx++) {
       const c = tileAt(a, tx, ty);
-      if (c !== "G" && c !== "M") continue;
+      if (c !== "G" && c !== "M" && c !== "J") continue;
       // distance from the feet to the nearest edge of the tile
       const ex = Math.max(tx * TILE - x, 0, x - (tx + 1) * TILE);
       const ey = Math.max(ty * TILE - (y - FEET.height / 2), 0, y - FEET.height / 2 - (ty + 1) * TILE);
       const d = Math.hypot(ex, ey);
       if (d > reach || d >= bestD) continue;
       bestD = d;
-      best = c === "M" ? { kind: "mirror", tx, ty } : a.game ? { kind: "game", game: a.game, tx, ty } : null;
+      best = c === "M" ? { kind: "mirror", tx, ty } : c === "J" ? { kind: "juice", tx, ty } : a.game ? { kind: "game", game: a.game, tx, ty } : null;
     }
   }
   return best;
@@ -289,3 +387,54 @@ export function buildingRects(): { area: Exclude<AreaId, "plaza">; x: number; y:
     return { area, x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
   });
 }
+
+// ---------- the football court ----------
+
+/** The court's playing field, in tiles (the `Q` and `N` tiles inside the fence). */
+export function courtRect(): { x: number; y: number; w: number; h: number } {
+  const cells = [...find(AREAS.plaza, "Q")];
+  const xs = cells.map((c) => c.tx);
+  const ys = cells.map((c) => c.ty);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
+}
+
+/** Where the ball waits for kick-off: the middle of the court. */
+export function ballSpot(): { x: number; y: number } {
+  const r = courtRect();
+  return { x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE };
+}
+
+/** The ball bounces off everything solid except the nets, and off the court's gate. */
+export function ballBlocked(x: number, y: number): boolean {
+  const a = AREAS.plaza;
+  const r = BALL.radius;
+  for (const [px, py] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]] as const) {
+    const c = tileAt(a, toTile(px), toTile(py));
+    if (c === "N" || (c !== "Y" && isSolid(a, toTile(px), toTile(py)))) return true;
+  }
+  return false;
+}
+
+/** Which net the ball is in, if any: the left one (x < middle) or the right one. */
+export function goalAt(x: number, y: number): "left" | "right" | null {
+  if (tileAt(AREAS.plaza, toTile(x), toTile(y)) !== "Y") return null;
+  return x < ballSpot().x ? "left" : "right";
+}
+
+export const BALL = {
+  radius: 4,
+  /** Speed a player's touch gives the ball, px/s (dribbling: walk into it). */
+  dribble: 120,
+  /** Speed of a kick (E), px/s. */
+  kick: 420,
+  /** Fraction of speed kept per second while rolling. */
+  friction: 0.4,
+  /** Fraction of speed kept off a wall or post. */
+  bounce: 0.7,
+  /** How close the feet must be to kick, px. */
+  kickReach: 22,
+  /** Pause in the net before the next kick-off, ms. */
+  goalPauseMs: 1800,
+} as const;
