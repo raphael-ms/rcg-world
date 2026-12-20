@@ -168,6 +168,29 @@ export class Person {
     this.draw();
   }
 
+  /** Pop an emoji over my head that floats up and fades. */
+  emote(emoji: string): void {
+    const t = this.scene.add
+      .text(0, 0, emoji, { fontFamily: "system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif", fontSize: "14px", resolution: textRes() })
+      .setOrigin(0.5, 1);
+    const place = (rise: number) =>
+      t.setPosition(Math.round(this.x), Math.round(this.y) - 32 - this.lift - this.tag.height - rise).setDepth(300_000 + this.y);
+    place(0);
+    const s = { rise: 0 };
+    this.scene.tweens.add({
+      targets: s,
+      rise: 14,
+      duration: 1600,
+      ease: "Quad.easeOut",
+      onUpdate: () => {
+        place(s.rise);
+        t.setAlpha(s.rise < 9 ? 1 : 1 - (s.rise - 9) / 5).setVisible(this.sprite.visible);
+      },
+      onComplete: () => t.destroy(),
+    });
+    this.scene.tweens.add({ targets: t, scale: { from: 0.4, to: 1 }, duration: 180, ease: "Back.easeOut" });
+  }
+
   /** The name tag's box, for spotting overlaps. */
   tagBox(): { x: number; y: number; w: number; h: number } {
     return { x: this.x, y: this.y, w: this.tag.width, h: this.tag.height };

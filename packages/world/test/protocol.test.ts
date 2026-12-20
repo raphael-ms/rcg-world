@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allow, cleanChat, cleanName, parseGame, parseLook, parseMove, parseTravel, WORLD } from "../src/index.ts";
+import { EMOTES, allow, cleanChat, parseEmote, cleanName, parseGame, parseLook, parseMove, parseTravel, WORLD } from "../src/index.ts";
 
 describe("looks", () => {
   it("accepts a crew member and rejects unknown ids", () => {
@@ -52,5 +52,13 @@ describe("messages", () => {
     for (let i = 0; i < 5; i++) expect(allow(t, 1000 + i, 5, 6000)).toBe(true);
     expect(allow(t, 1010, 5, 6000)).toBe(false);
     expect(allow(t, 8000, 5, 6000)).toBe(true);
+  });
+});
+
+describe("emotes", () => {
+  it("accepts only an index into EMOTES", () => {
+    expect(parseEmote({ e: 0 })).toBe(0);
+    expect(parseEmote({ e: EMOTES.length - 1 })).toBe(EMOTES.length - 1);
+    for (const bad of [{ e: EMOTES.length }, { e: -1 }, { e: 1.5 }, { e: "1" }, {}, null, 3]) expect(parseEmote(bad)).toBeNull();
   });
 });

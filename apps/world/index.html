@@ -41,6 +41,9 @@
       #chat-log .line b { color: var(--c, var(--hi)); font-weight: normal; }
       #chat-log .sys { color: var(--mute); }
       #chat-input { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px 10px; font-size: 9px; color: var(--ink); background: #0c0816d0; border: 3px solid var(--edge); outline: none; }
+      #emotes { display: flex; gap: 4px; margin-top: 6px; }
+      #emotes button { font: 14px/1 system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif; padding: 4px 6px; background: #0c0816d0; border: 2px solid var(--edge); cursor: pointer; pointer-events: auto; }
+      #emotes button:hover { border-color: var(--hi); }
       #chat-input:focus { border-color: var(--hi); }
       @media (max-width: 700px) { #help { display: none; } #chat { width: calc(100vw - 24px); } #status { font-size: 7px; } }
       #help { position: absolute; right: 12px; bottom: 12px; font-size: 8px; line-height: 1.9; color: var(--mute); text-align: right; text-shadow: 1px 1px 0 var(--edge); pointer-events: none; }
@@ -85,9 +88,10 @@
       <div id="toast" class="px-panel" style="opacity: 0"></div>
       <div id="chat">
         <div id="chat-log" aria-live="polite"></div>
+        <div id="emotes"></div>
         <input id="chat-input" type="text" maxlength="140" autocomplete="off" placeholder="Enter para conversar" />
       </div>
-      <div id="help">WASD, setas ou clique: andar<br />E, espaço ou clique no aviso: interagir<br />Enter: conversar</div>
+      <div id="help">WASD, setas ou clique: andar<br />E, espaço ou clique no aviso: interagir<br />Enter: conversar · 1–4: emotes</div>
     </div>
     <div id="picker" class="hidden"></div>
     <script type="module" src="/src/main.ts"></script>

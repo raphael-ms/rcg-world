@@ -3,6 +3,7 @@ import { characterById, type CharacterId } from "@vb/data";
 import {
   AREAS,
   DIRS,
+  EMOTES,
   TILE,
   WORLD,
   areaSize,
@@ -86,6 +87,8 @@ export class WorldScene extends Phaser.Scene {
       } else if (e.key === "e" || e.key === "E" || e.key === " ") {
         e.preventDefault();
         this.interact();
+      } else if (e.key >= "1" && e.key <= String(EMOTES.length)) {
+        this.emote(Number(e.key) - 1);
       }
     });
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
@@ -94,6 +97,7 @@ export class WorldScene extends Phaser.Scene {
       this.target = { x: ptr.worldX, y: ptr.worldY + 4, stuck: 0 };
     });
     hud.onPromptClick(() => !this.busy && this.interact());
+    hud.onEmote((i) => !this.busy && this.emote(i));
 
     // me, until the server says otherwise
     const id = client.id ?? "me";
@@ -177,6 +181,9 @@ export class WorldScene extends Phaser.Scene {
         if (line.area === this.area) this.showChat(line, true);
       }),
       on("arrived", ({ area, x, y, chat }) => this.arrive(area, x, y, chat)),
+      on("emote", ({ id, area, e }) => {
+        if (area === this.area && EMOTES[e]) this.people.get(id)?.emote(EMOTES[e]);
+      }),
       on("notice", ({ area, text }) => {
         if (area === this.area) hud.system(text);
       }),
@@ -402,6 +409,16 @@ export class WorldScene extends Phaser.Scene {
       cam.fadeIn(160, 12, 8, 22);
       this.traveling = false;
     });
+  }
+
+  private emoteAt = 0;
+
+  private emote(i: number): void {
+    const now = performance.now();
+    if (now - this.emoteAt < 350 || !EMOTES[i]) return;
+    this.emoteAt = now;
+    this.me.emote(EMOTES[i]);
+    this.data_.client.emote(i);
   }
 
   private interact(): void {
