@@ -13,8 +13,8 @@ export interface MenuItem {
 
 /** A vertical list of options driven by MenuInput actions. */
 export class Menu {
-  private rows: Phaser.GameObjects.Text[] = [];
-  private cursor: Phaser.GameObjects.Text;
+  rows: Phaser.GameObjects.Text[] = [];
+  cursor: Phaser.GameObjects.Text;
   index = 0;
 
   constructor(
@@ -47,6 +47,11 @@ export class Menu {
       else item.change?.(1);
     }
     this.render();
+  }
+
+  destroy(): void {
+    for (const r of this.rows) r.destroy();
+    this.cursor.destroy();
   }
 
   render(): void {
