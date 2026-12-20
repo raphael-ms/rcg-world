@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { characterById, type CharacterId } from "@vb/data";
+import { connection } from "../net/Connection.ts";
 import { MenuInput } from "../ui/MenuInput.ts";
 import { Menu } from "../ui/Menu.ts";
 import { COLORS, hexColor, text } from "../ui/text.ts";
@@ -10,6 +11,8 @@ export interface ResultsData {
   winner: number | null;
   again?: { scene: string; data: object };
   back?: { scene: string; data?: object };
+  /** Online: the server sends everyone back to the lobby by itself. */
+  online?: boolean;
 }
 
 export class ResultsScene extends Phaser.Scene {
@@ -48,6 +51,17 @@ export class ResultsScene extends Phaser.Scene {
       text(this, x, 200, "★".repeat(p.wins) || "-", { color: COLORS.gold, align: "center" });
     });
 
+    if (data.online) {
+      text(this, width / 2, 250, "VOLTANDO PARA A SALA...", { color: COLORS.dim, align: "center" });
+      const off = connection().on((msg) => {
+        if (msg.t === "lobby") this.scene.start("Lobby", { lobby: msg });
+        else if (msg.t === "start") this.scene.start("OnlineMatch", { start: msg });
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+      this.menu = new Menu(this, 130, 270, [{ label: "SAIR DA SALA", select: () => (connection().close(), this.scene.start("Title")) }], 16);
+      this.input2.prime();
+      return;
+    }
     const items = [];
     if (data.again) items.push({ label: "JOGAR DE NOVO", select: () => this.scene.start(data.again!.scene, data.again!.data) });
     items.push({ label: data.back ? "VOLTAR À SALA" : "MENU", select: () => this.scene.start(data.back?.scene ?? "Title", data.back?.data) });
