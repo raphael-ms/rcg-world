@@ -160,7 +160,7 @@ export class LobbyScene extends Phaser.Scene {
         this.dyn.push(text(this, 40, y + 2, c.name.toUpperCase().slice(0, 10), { color: m.id === lobby.you ? COLORS.gold : COLORS.text }));
       }
       const tag = !m.connected ? "OFF" : m.ready ? "PRONTO" : "...";
-      this.dyn.push(text(this, 40, y + 12, `${m.host ? "★ " : ""}${tag}`, { color: m.ready ? "#4ccb5a" : COLORS.dim }).setScale(0.75));
+      this.dyn.push(text(this, 40, y + 12, `${m.host ? "HOST " : ""}${tag}`, { color: m.ready ? "#4ccb5a" : COLORS.dim }).setScale(0.75));
     });
     const bots = lobby.settings.bots;
     if (bots > 0) this.dyn.push(text(this, 12, 66 + lobby.members.length * 26 + 4, `+ ${bots} CPU`, { color: COLORS.dim }));
@@ -176,8 +176,8 @@ export class LobbyScene extends Phaser.Scene {
     const pos = this.cellPos(this.cursor);
     const me = this.me();
     this.cursorBox.setPosition(pos.x, pos.y).setVisible(this.focus === "grid").setStrokeStyle(2, me?.ready ? 0x4ccb5a : 0xffffff);
+    this.menu.active = this.focus === "menu";
     this.menu.render();
-    this.menu.cursor.setVisible(this.focus === "menu");
     const readyCount = lobby.members.filter((m) => m.ready).length;
     this.hint.setText(
       this.focus === "grid"
