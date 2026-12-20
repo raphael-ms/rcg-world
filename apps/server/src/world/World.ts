@@ -35,8 +35,12 @@ export interface WorldClock {
   now(): number;
 }
 
+/** Opens (or reuses) the battle lobby that everyone in the arena joins. */
+export type OpenBattle = () => string;
+
 interface Seat extends PlayerInfo {
   device: string | null;
+  battleTimes: number[];
   peer: WorldPeer | null;
   droppedAt: number;
   lastMoveAt: number;
@@ -62,7 +66,10 @@ export class World {
   private chat = new Map<AreaId, ChatLine[]>();
   private lastSnap = 0;
 
-  constructor(private clock: WorldClock = { now: () => Date.now() }) {}
+  constructor(
+    private clock: WorldClock = { now: () => Date.now() },
+    private openBattle: OpenBattle | null = null,
+  ) {}
 
   get online(): number {
     return this.seats.size;
@@ -89,6 +96,7 @@ export class World {
     else if (t === "chat") this.onChat(seat, d);
     else if (t === "travel") this.onTravel(seat, d);
     else if (t === "look") this.onLook(seat, d);
+    else if (t === "battle") this.onBattle(seat);
     else if (t === "playing") {
       seat.playing = parseGame(d);
       this.broadcast({ t: "updated", d: this.info(seat) });
@@ -159,6 +167,7 @@ export class World {
       playing: null,
       lastMoveAt: this.clock.now(),
       chatTimes: [],
+      battleTimes: [],
       dirty: true,
     };
     this.seats.set(seat.id, seat);
@@ -240,6 +249,16 @@ export class World {
     Object.assign(seat, { area: to, x: p.x, y: p.y, dir: to === "plaza" ? "down" : "up", moving: false, dirty: true, lastMoveAt: this.clock.now() });
     seat.peer?.send({ t: "arrived", d: { area: to, x: p.x, y: p.y, chat: this.history(to) } });
     this.broadcast({ t: "updated", d: this.info(seat) });
+  }
+
+  /** At the arena: everyone gets the same battle lobby, so friends play together. */
+  private onBattle(seat: Seat): void {
+    if (!this.openBattle || AREAS[seat.area].game !== "battle") return;
+    if (!allow(seat.battleTimes, this.clock.now(), 3, 10_000)) return;
+    const code = this.openBattle();
+    seat.peer?.send({ t: "battleRoom", d: { code } });
+    const text = `${seat.name} entrou na sala ${code} do Visconde Battle. Aperte E num fliperama para jogar junto!`;
+    for (const s of this.seats.values()) if (s.area === seat.area) s.peer?.send({ t: "notice", d: { area: seat.area, text } });
   }
 
   private onLook(seat: Seat, raw: unknown): void {

@@ -31,15 +31,37 @@ class Peer implements WorldPeer {
   }
 }
 
-function setup() {
+function setup(openBattle?: () => string) {
   let now = 1_000_000;
-  const world = new World({ now: () => now });
+  const world = new World({ now: () => now }, openBattle ?? null);
   const join = (look: object, name = "", device?: string) => new Peer(world).say("join", { look, name, device });
   const tick = (ms: number) => {
     now += ms;
     world.update();
   };
-  return { world, join, tick };
+  /** Walk through waypoints in legal steps, as a real client would. */
+  const walk = (p: Peer, waypoints: { x: number; y: number }[]) => {
+    const w = p.last("welcome")!;
+    const me = w.players.find((x) => x.id === w.you)!;
+    let pos = { x: me.x, y: me.y };
+    for (const wp of waypoints) {
+      while (Math.hypot(wp.x - pos.x, wp.y - pos.y) > 0.5) {
+        const d = Math.hypot(wp.x - pos.x, wp.y - pos.y);
+        const step = Math.min(d, 9);
+        pos = { x: pos.x + ((wp.x - pos.x) / d) * step, y: pos.y + ((wp.y - pos.y) / d) * step };
+        tick(100);
+        p.say("move", { x: pos.x, y: pos.y, dir: "up", moving: true });
+      }
+    }
+  };
+  /** From the plaza's spawn into a room, round the fountain. */
+  const enter = (p: Peer, to: "orla" | "traffic" | "arena") => {
+    const door = doorTiles("plaza").find((d) => d.to === to)!;
+    const s = spawnPoint("plaza");
+    walk(p, [{ x: 12 * TILE + 12, y: s.y }, { x: 12 * TILE + 12, y: 10 * TILE }, { x: door.tx * TILE + 12, y: 10 * TILE }, { x: door.tx * TILE + 12, y: door.ty * TILE + 16 }]);
+    p.say("travel", { to });
+  };
+  return { world, join, tick, walk, enter };
 }
 
 const custom = { kind: "custom", skin: "skin", style: "curly", hair: "black", shirt: "ruby", pants: "navy", eyes: "none", extra: "none" };
@@ -166,7 +188,49 @@ describe("world", () => {
   });
 });
 
+describe("arena battle rooms", () => {
+  it("gives everyone at the arena the same battle room, and tells the arena", () => {
+    let opened = 0;
+    const { join, enter } = setup(() => (opened++, "ABCD"));
+    const a = join(crew("calebe"));
+    const b = join(crew("beto"));
+    const outside = join(custom, "Fora");
+    a.say("battle");
+    expect(a.last("battleRoom")).toBeUndefined(); // not in the arena yet
+    enter(a, "arena");
+    enter(b, "arena");
+    expect(b.last("arrived")?.area).toBe("arena");
+    a.say("battle");
+    expect(a.last("battleRoom")).toEqual({ code: "ABCD" });
+    expect(b.last("notice")).toMatchObject({ area: "arena" });
+    expect(b.last("notice")!.text).toContain("ABCD");
+    expect(outside.last("notice")).toBeUndefined();
+    for (let i = 0; i < 5; i++) a.say("battle");
+    expect(opened).toBe(3); // rate limited
+  });
+});
+
 describe("world over WebSocket", () => {
+  it("keeps the arena's battle room open for its first player, who can join it by code", async () => {
+    const server = await createServer(0);
+    try {
+      const code = server.openBattle();
+      expect(server.openBattle()).toBe(code); // the same lobby for the next friend
+      await new Promise((r) => setTimeout(r, 100)); // several cleanup passes
+      expect(server.rooms.has(code)).toBe(true);
+      const ws = new WebSocket(`ws://127.0.0.1:${server.port}`);
+      const reply = await new Promise<{ t: string; code?: string }>((resolve, reject) => {
+        ws.on("open", () => ws.send(JSON.stringify({ t: "join", code })));
+        ws.on("message", (m) => resolve(JSON.parse(String(m))));
+        ws.on("error", reject);
+      });
+      expect(reply).toMatchObject({ t: "joined", code });
+      ws.close();
+    } finally {
+      await server.close();
+    }
+  });
+
   it("joins and chats on the game server's /world path", async () => {
     const server = await createServer(0);
     try {

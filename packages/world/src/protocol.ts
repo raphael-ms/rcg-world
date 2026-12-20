@@ -132,6 +132,8 @@ export interface ClientMessages {
   travel: { to: AreaId };
   look: { name: string; look: Look };
   playing: { game: GameId | null };
+  /** At the arena's cabinets: get the arena's shared battle room. */
+  battle: Record<string, never>;
 }
 
 /** Messages the server sends. */
@@ -144,6 +146,10 @@ export interface ServerMessages {
   chat: ChatLine & { area: AreaId };
   arrived: { area: AreaId; x: number; y: number; chat: ChatLine[] };
   correct: { x: number; y: number };
+  /** The arena's battle room, for whoever asked. */
+  battleRoom: { code: string };
+  /** A line for everyone in an area's chat log. */
+  notice: { area: AreaId; text: string };
 }
 
 /** Why a join was refused. */

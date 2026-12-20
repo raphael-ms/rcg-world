@@ -176,6 +176,9 @@ export class WorldScene extends Phaser.Scene {
         if (line.area === this.area) this.showChat(line, true);
       }),
       on("arrived", ({ area, x, y, chat }) => this.arrive(area, x, y, chat)),
+      on("notice", ({ area, text }) => {
+        if (area === this.area) hud.system(text);
+      }),
       on("correct", ({ x, y }) => {
         this.me.teleport(x, y);
         this.traveling = false;
@@ -385,7 +388,8 @@ export class WorldScene extends Phaser.Scene {
       for (const l of chat) this.showChat(l, false);
       hud.showBanner(AREAS[area].name);
       const game = AREAS[area].game;
-      if (game) hud.system(`Chegue perto ${game === "battle" ? "de um fliperama" : game === "orla" ? "da TV" : "da mesa de controle"} e aperte E para jogar ${GAMES[game].title}.`);
+      if (game === "battle") hud.system("Aperte E num fliperama: todo mundo aqui entra na mesma sala do Visconde Battle.");
+      else if (game) hud.system(`Chegue perto ${game === "orla" ? "da TV" : "da mesa de controle"} e aperte E para jogar ${GAMES[game].title}.`);
       cam.fadeIn(160, 12, 8, 22);
       this.traveling = false;
     });
@@ -404,11 +408,26 @@ export class WorldScene extends Phaser.Scene {
       hud.toast(`${game.title} ainda está em obras. Em breve nesta arena!`);
       return;
     }
+    this.playing = it.game;
+    client.playing(it.game);
+    if (it.game === "battle" && client.status === "online") {
+      // open the tab now (a click is needed for that), then send it to the arena's shared room
+      const tab = window.open("about:blank", "_blank");
+      hud.toast("Abrindo a sala da arena…");
+      void client.battleRoom().then((code) => {
+        const url = new URL(game.url, location.href);
+        if (code) url.searchParams.set("room", code);
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = url.href;
+        } else location.href = url.href;
+        hud.toast(code ? `Sala ${code} aberta numa nova aba. Quem apertar E num fliperama entra na mesma sala!` : `Abrindo ${game.title} numa nova aba.`, 5000);
+      });
+      return;
+    }
     const tab = window.open(game.url, "_blank");
     if (tab) tab.opener = null;
     else location.href = game.url;
-    this.playing = it.game;
-    client.playing(it.game);
     hud.toast(`Abrindo ${game.title} numa nova aba. Volte para a praça quando quiser!`);
   }
 
@@ -498,7 +517,8 @@ export class WorldScene extends Phaser.Scene {
     else if (this.near.kind === "mirror") hud.setPrompt("<kbd>E</kbd> Trocar de visual<small>escolha outro personagem ou crie um visitante</small>");
     else {
       const g = GAMES[this.near.game];
-      hud.setPrompt(g.ready ? `<kbd>E</kbd> Jogar <b>${g.title}</b><small>${g.blurb} · abre numa nova aba</small>` : `${g.title}<small>em obras · em breve</small>`);
+      const how = this.near.game === "battle" ? "todo mundo da arena na mesma sala" : "abre numa nova aba";
+      hud.setPrompt(g.ready ? `<kbd>E</kbd> Jogar <b>${g.title}</b><small>${g.blurb} · ${how}</small>` : `${g.title}<small>em obras · em breve</small>`);
     }
 
     const now = performance.now();
