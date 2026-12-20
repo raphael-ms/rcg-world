@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { sfx } from "../audio/sfx.ts";
 import { characterById, type CharacterId } from "@vb/data";
 import {
   AREAS,
@@ -87,6 +88,8 @@ export class WorldScene extends Phaser.Scene {
       } else if (e.key === "e" || e.key === "E" || e.key === " ") {
         e.preventDefault();
         this.interact();
+      } else if (e.key === "m" || e.key === "M") {
+        hud.toast(sfx.toggle() ? "Som desligado (M liga de novo)" : "Som ligado");
       } else if (e.key >= "1" && e.key <= String(EMOTES.length)) {
         this.emote(Number(e.key) - 1);
       }
@@ -144,7 +147,10 @@ export class WorldScene extends Phaser.Scene {
       on("welcome", onWelcome),
       on("joined", (p) => {
         this.roster.set(p.id, p);
-        if (p.area === this.area) hud.system(`${p.name} chegou na ${AREAS[p.area].name}.`);
+        if (p.area === this.area) {
+          hud.system(`${p.name} chegou na ${AREAS[p.area].name}.`);
+          sfx.hello();
+        }
         this.syncPeople();
         this.refreshStatus();
       }),
@@ -161,7 +167,10 @@ export class WorldScene extends Phaser.Scene {
         if (p.id === client.id) {
           this.me.apply(p);
         } else if (before && before.area !== p.area) {
-          if (p.area === this.area) hud.system(`${p.name} entrou.`);
+          if (p.area === this.area) {
+            hud.system(`${p.name} entrou.`);
+            sfx.hello();
+          }
           else if (before.area === this.area) hud.system(`${p.name} foi para ${AREAS[p.area].name}.`);
         }
         this.syncPeople();
@@ -182,7 +191,11 @@ export class WorldScene extends Phaser.Scene {
       }),
       on("arrived", ({ area, x, y, chat }) => this.arrive(area, x, y, chat)),
       on("emote", ({ id, area, e }) => {
-        if (area === this.area && EMOTES[e]) this.people.get(id)?.emote(EMOTES[e]);
+        const who = area === this.area && EMOTES[e] ? this.people.get(id) : undefined;
+        if (who) {
+          who.emote(EMOTES[e]!);
+          sfx.emote();
+        }
       }),
       on("notice", ({ area, text }) => {
         if (area === this.area) hud.system(text);
@@ -236,8 +249,13 @@ export class WorldScene extends Phaser.Scene {
     const color = info?.look.kind === "crew" ? characterById(info.look.id).color : undefined;
     this.data_.hud.addLine(line.name, line.text, color);
     if (!bubble) return;
-    if (line.id === this.data_.client.id) this.me.say(line.text);
-    else this.people.get(line.id)?.say(line.text);
+    if (line.id === this.data_.client.id) {
+      this.me.say(line.text);
+      sfx.sent();
+    } else {
+      this.people.get(line.id)?.say(line.text);
+      sfx.chat();
+    }
   }
 
   sendChat(text: string): void {
@@ -390,6 +408,7 @@ export class WorldScene extends Phaser.Scene {
 
   private arrive(area: AreaId, x: number, y: number, chat: ChatLine[]): void {
     this.travelTimer?.remove();
+    sfx.door();
     const cam = this.cameras.main;
     cam.fadeOut(120, 12, 8, 22);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
@@ -418,6 +437,7 @@ export class WorldScene extends Phaser.Scene {
     if (now - this.emoteAt < 350 || !EMOTES[i]) return;
     this.emoteAt = now;
     this.me.emote(EMOTES[i]);
+    sfx.emote();
     this.data_.client.emote(i);
   }
 
@@ -425,6 +445,7 @@ export class WorldScene extends Phaser.Scene {
     const it = this.near;
     if (!it) return;
     const { hud, client } = this.data_;
+    sfx.open();
     if (it.kind === "mirror") {
       void this.openMirror();
       return;
