@@ -3,6 +3,7 @@ import "@fontsource/pixelify-sans/400.css";
 import Phaser from "phaser";
 import { BootScene } from "./scenes/BootScene.ts";
 import { GalleryScene } from "./scenes/GalleryScene.ts";
+import { MatchScene } from "./scenes/MatchScene.ts";
 import { VIEW, installIntegerScaling, integerZoom } from "./view.ts";
 
 async function start() {
@@ -19,7 +20,7 @@ async function start() {
     backgroundColor: "#14101f",
     scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER },
     input: { gamepad: true },
-    scene: [BootScene, GalleryScene],
+    scene: [BootScene, GalleryScene, MatchScene],
   });
   installIntegerScaling(game);
   (window as unknown as { game: Phaser.Game }).game = game;
