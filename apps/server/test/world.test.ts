@@ -158,6 +158,26 @@ describe("world", () => {
     expect(b.last("emote")!.e).toBe(3);
   });
 
+  it("tells the area who is typing, and stops on send, travel or drop", () => {
+    const { world, join, enter } = setup();
+    const a = join(crew("marcus"));
+    const b = join(custom, "Bia");
+    a.say("typing", { on: true }).say("typing", { on: true });
+    expect(b.all("typing")).toEqual([{ id: a.seat, area: "plaza", on: true }]);
+    expect(a.all("typing")).toHaveLength(0);
+    a.say("chat", { text: "oi" });
+    expect(b.last("typing")).toEqual({ id: a.seat, area: "plaza", on: false });
+    a.say("typing", { on: true });
+    enter(a, "orla");
+    expect(b.last("typing")!.on).toBe(false);
+    const c = join(custom, "Caio");
+    b.say("typing", { on: true });
+    expect(a.all("typing")).toHaveLength(0); // a is in another area now
+    expect(c.last("typing")).toEqual({ id: b.seat, area: "plaza", on: true });
+    world.drop(b, b.seat);
+    expect(c.last("typing")).toEqual({ id: b.seat, area: "plaza", on: false });
+  });
+
   it("shares moves with the same area and corrects teleports and walls", () => {
     const { join, tick } = setup();
     const a = join(crew("rodrigo"));

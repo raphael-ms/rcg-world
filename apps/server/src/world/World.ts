@@ -45,6 +45,8 @@ interface Seat extends PlayerInfo {
   device: string | null;
   battleTimes: number[];
   emoteTimes: number[];
+  typing: boolean;
+  typingTimes: number[];
   peer: WorldPeer | null;
   droppedAt: number;
   lastMoveAt: number;
@@ -102,6 +104,10 @@ export class World {
     else if (t === "look") this.onLook(seat, d);
     else if (t === "battle") this.onBattle(seat);
     else if (t === "emote") this.onEmote(seat, d);
+    else if (t === "typing") {
+      const on = !!d && typeof d === "object" && (d as { on?: unknown }).on === true;
+      if (on === seat.typing || allow(seat.typingTimes, this.clock.now(), 12, 6000)) this.setTyping(seat, on);
+    }
     else if (t === "playing") {
       seat.playing = parseGame(d);
       this.broadcast({ t: "updated", d: this.info(seat) });
@@ -113,6 +119,7 @@ export class World {
   drop(peer: WorldPeer, seatId: string | null): void {
     const seat = seatId ? this.seats.get(seatId) : undefined;
     if (!seat || seat.peer !== peer) return;
+    this.setTyping(seat, false);
     seat.peer = null;
     seat.droppedAt = this.clock.now();
     seat.moving = false;
@@ -174,6 +181,8 @@ export class World {
       chatTimes: [],
       battleTimes: [],
       emoteTimes: [],
+      typing: false,
+      typingTimes: [],
       dirty: true,
     };
     this.seats.set(seat.id, seat);
@@ -233,6 +242,7 @@ export class World {
     const text = cleanChat(raw && typeof raw === "object" ? (raw as { text?: unknown }).text : undefined);
     const now = this.clock.now();
     if (!text || !allow(seat.chatTimes, now, WORLD.chatBurst, WORLD.chatWindowMs)) return;
+    this.setTyping(seat, false);
     const line: ChatLine = { id: seat.id, name: seat.name, text, at: Date.now() };
     const log = this.chat.get(seat.area) ?? [];
     log.push(line);
@@ -251,6 +261,7 @@ export class World {
       seat.peer?.send({ t: "correct", d: { x: seat.x, y: seat.y } });
       return;
     }
+    this.setTyping(seat, false);
     const p = spawnPoint(to, seat.area);
     Object.assign(seat, { area: to, x: p.x, y: p.y, dir: to === "plaza" ? "down" : "up", moving: false, dirty: true, lastMoveAt: this.clock.now() });
     seat.peer?.send({ t: "arrived", d: { area: to, x: p.x, y: p.y, chat: this.history(to) } });
@@ -265,6 +276,13 @@ export class World {
     seat.peer?.send({ t: "battleRoom", d: { code } });
     const text = `${seat.name} entrou na sala ${code} do Visconde Battle. Aperte E num fliperama para jogar junto!`;
     for (const s of this.seats.values()) if (s.area === seat.area) s.peer?.send({ t: "notice", d: { area: seat.area, text } });
+  }
+
+  private setTyping(seat: Seat, on: boolean): void {
+    if (seat.typing === on) return;
+    seat.typing = on;
+    const msg: WorldServerMsg = { t: "typing", d: { id: seat.id, area: seat.area, on } };
+    for (const s of this.seats.values()) if (s.id !== seat.id && s.area === seat.area) s.peer?.send(msg);
   }
 
   private onEmote(seat: Seat, raw: unknown): void {
