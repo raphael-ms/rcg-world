@@ -164,6 +164,7 @@ export type SimEvent =
   | { type: "playerDied"; player: number }
   | { type: "countdown"; seconds: number }
   | { type: "roundStart"; round: number }
+  | { type: "go" }
   | { type: "suddenDeath" }
   | { type: "blockDropped"; tx: number; ty: number }
   | { type: "warped"; player: number }
