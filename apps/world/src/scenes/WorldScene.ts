@@ -319,6 +319,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     if (a.theme === "outdoor") this.buildNight(width * TILE, height * TILE);
+    this.buildAmbience();
     this.syncPeople();
     this.fitCamera();
   }
@@ -359,9 +360,80 @@ export class WorldScene extends Phaser.Scene {
     this.applySky();
   }
 
+  private fireflies: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private lampLevel = 0;
+
+  /** Glints on the water, and fireflies over the grass when the lamps are on. */
+  private buildAmbience(): void {
+    if (!this.textures.exists("spark")) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 5;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#cfefff";
+      g.fillRect(2, 0, 1, 5);
+      g.fillRect(0, 2, 5, 1);
+      g.fillStyle = "#fff";
+      g.fillRect(1, 1, 3, 3);
+      this.textures.addCanvas("spark", c);
+    }
+    const a = AREAS[this.area];
+    const { width, height } = areaSize(a);
+    const tiles = (ch: string) => {
+      const out: { tx: number; ty: number }[] = [];
+      for (let ty = 0; ty < height; ty++) for (let tx = 0; tx < width; tx++) if (tileAt(a, tx, ty) === ch) out.push({ tx, ty });
+      return out;
+    };
+    const zone = (list: { tx: number; ty: number }[]) => ({
+      type: "random" as const,
+      source: {
+        getRandomPoint: (p: Phaser.Types.Math.Vector2Like) => {
+          const t = list[Math.floor(Math.random() * list.length)]!;
+          p.x = t.tx * TILE + 2 + Math.random() * (TILE - 4);
+          p.y = t.ty * TILE + 2 + Math.random() * (TILE - 4);
+          return p;
+        },
+      },
+    });
+    const water = tiles("~");
+    if (water.length) {
+      const glints = this.add
+        .particles(0, 0, "spark", {
+          emitZone: zone(water),
+          frequency: Math.max(30, 1600 / water.length),
+          lifespan: 900,
+          scale: { start: 0.5, end: 1 },
+          alpha: { onEmit: () => 0, onUpdate: (_p: unknown, _k: string, t: number) => Math.sin(t * Math.PI) * 0.95 },
+        })
+        .setDepth(-5000);
+      this.areaObjects.push(glints);
+    }
+    this.fireflies = null;
+    const grass = a.theme === "outdoor" ? tiles(".") : [];
+    if (grass.length) {
+      const flies = this.add.particles(0, 0, "glow", {
+        emitZone: zone(grass),
+        frequency: 260,
+        maxAliveParticles: 36,
+        lifespan: { min: 3500, max: 6000 },
+        speedX: { min: -7, max: 7 },
+        speedY: { min: -6, max: 4 },
+        scale: { min: 0.06, max: 0.09 },
+        tint: [0xe6ff7a, 0xfff2a0, 0xc8ff9a],
+        alpha: { onEmit: () => 0, onUpdate: (_p: unknown, _k: string, t: number) => Math.sin(t * Math.PI) * Math.min(1, this.lampLevel * 1.2) },
+        blendMode: Phaser.BlendModes.ADD,
+      });
+      flies.setDepth(90_002);
+      this.fireflies = flies;
+      this.areaObjects.push(flies);
+    }
+    this.applySky();
+  }
+
   private applySky(): void {
-    if (!this.shade || !this.shade.active) return;
     const sky = skyAt(saoPauloHour());
+    this.lampLevel = sky.lamps;
+    if (this.fireflies?.active) this.fireflies.emitting = sky.lamps > 0.25;
+    if (!this.shade || !this.shade.active) return;
     this.shade.setFillStyle(sky.color, sky.alpha);
     // glows come in pairs: the lamp's head, then the pool of light under it
     this.glows.forEach((g, i) => g.setAlpha(sky.lamps * (i % 2 ? 0.5 : 0.6)).setVisible(sky.lamps > 0.02));
