@@ -139,6 +139,8 @@ export interface GimmickState {
   objects: GimmickObject[];
   /** Arena specific flags, such as door state. */
   flag: number;
+  /** Per-player cooldowns (warps), keyed by player id. */
+  cool: Record<number, number>;
 }
 
 export interface GimmickObject {
