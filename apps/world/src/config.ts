@@ -9,7 +9,7 @@ export interface GameLink {
   title: string;
   blurb: string;
   url: string;
-  /** False until the game is deployed: its cabinet says "coming soon". */
+  /** False while a game isn't deployed: its machine says "coming soon". */
   ready: boolean;
 }
 
@@ -18,7 +18,7 @@ const battleUrl = import.meta.env.VITE_BATTLE_URL as string | undefined;
 export const GAMES: Record<GameId, GameLink> = {
   orla: { title: "Orla's Christmas Eve", blurb: "Natal co-op com a Orla e a Doca", url: hubUrl("/orla/"), ready: true },
   traffic: { title: "Traffic Lights", blurb: "Controle os sinais da cidade", url: hubUrl("/traffic-lights/"), ready: true },
-  battle: { title: "Visconde Battle", blurb: "Bombas e caos na arena", url: battleUrl || hubUrl("/visconde-battle/"), ready: !!battleUrl },
+  battle: { title: "Visconde Battle", blurb: "Bombas e caos na arena", url: battleUrl || hubUrl("/visconde-battle/"), ready: true },
 };
 
 /**

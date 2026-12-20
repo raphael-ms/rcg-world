@@ -4,7 +4,7 @@ A small online world where the group walks around and chats, and each building i
 
 - **Who you can be:** one of the 9 Visconde crew (each can be online only once), or an **extra**: a visitor made in the avatar builder. Extras are shared with Orla's avatar gallery (the same Netlify Blobs list as `orla-christmas.netlify.app/api/avatars`), so a visitor made in Orla's builder can walk the plaza, and a visitor made here appears in Orla's gallery. Sharing is a checkbox in the builder.
 - **The plaza:** Praça do Visconde, with a fountain square, two little parks and a mirror (walk up to it and press E to change your look).
-- **The rooms:** Casa da Orla (the TV launches Orla's Christmas Eve), Central de Tráfego (the control desk launches Traffic Lights) and Arena Visconde (the arcade cabinets launch Visconde Battle; they say "em breve" until the game is deployed). Above each door is the number of people inside.
+- **The rooms:** Casa da Orla (the TV launches Orla's Christmas Eve), Central de Tráfego (the control desk launches Traffic Lights) and Arena Visconde (the arcade cabinets launch Visconde Battle, live at games.rapha-marques.com/visconde-battle/). Above each door is the number of people inside.
 - **Chat:** press Enter, type, press Enter. Messages go to everyone in the same area, as a speech bubble and in the chat log. Newcomers see the area's last 30 lines.
 - **Playing:** a game opens in a new tab and your name tag shows "jogando" until you come back to the world's tab.
 
@@ -45,7 +45,7 @@ Every area is an ASCII grid in `packages/world/src/maps.ts`, with a legend at th
 The world needs nothing new on the server side: it is part of the game server (`fly.toml`, `render.yaml`, `Dockerfile`; see the README). The world client is one more static Netlify site, served at `games.rapha-marques.com/world/` like the other games.
 
 1. **Server.** Deploy the game server as in the README. In `ALLOWED_ORIGINS`, list every page that may connect: the battle site, the world site and the hub, for example `https://<battle-site>.netlify.app,https://<world-site>.netlify.app,https://games.rapha-marques.com`. With `fly.toml` the machine stops when nobody is connected; the first visitor waits a few seconds while it starts, and the client shows "Conectando…".
-2. **World site.** Netlify → Add new site → Import from Git → this repository, with **Base directory** `apps/world` (the rest comes from `apps/world/netlify.toml`). Environment variables: `VITE_SERVER_URL = wss://<your-fly-app>.fly.dev`, the same as the battle client. Once Visconde Battle is online, also set `VITE_BATTLE_URL` to its address, so the arena's cabinets open it instead of saying "em breve".
+2. **World site.** Netlify → Add new site → Import from Git → this repository, with **Base directory** `apps/world` (the rest comes from `apps/world/netlify.toml`). Environment variables: `VITE_SERVER_URL = wss://<your-fly-app>.fly.dev`, the same as the battle client. The arena's cabinets open `games.rapha-marques.com/visconde-battle/`; set `VITE_BATTLE_URL` to point them elsewhere.
 3. **Hub.** In `~/personal/games/netlify.toml`, next to Orla's and Traffic Lights' blocks, add the block below and deploy the hub. Behind the hub the world reaches Orla's avatar gallery through the hub's own `/orla/*` proxy, so Orla needs no CORS change. Consider a "Praça do Visconde" card on `site/index.html`, or making the world the hub's front door.
 
 ```toml
