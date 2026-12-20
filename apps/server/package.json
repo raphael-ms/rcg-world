@@ -1,0 +1,16 @@
+{
+  "name": "@vb/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@vb/ai": "workspace:*",
+    "@vb/data": "workspace:*",
+    "@vb/sim": "workspace:*",
+    "tsx": "^4.23.16"
+  }
+}
