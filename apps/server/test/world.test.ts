@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { TILE, WORLD, WORLD_PATH, doorTiles, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
+import { EMOTE_BURST, EMOTE_WINDOW_MS, TILE, WORLD, WORLD_PATH, doorTiles, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
 import { World, type WorldPeer } from "../src/world/World.ts";
 import { createServer } from "../src/server.ts";
 
@@ -137,6 +137,25 @@ describe("world", () => {
     const a = join(custom, "Spam");
     for (let i = 0; i < 12; i++) a.say("chat", { text: `msg ${i}` });
     expect(a.all("chat")).toHaveLength(WORLD.chatBurst);
+  });
+
+  it("sends emotes to the rest of the area, rate limited and validated", () => {
+    const { join, tick, enter } = setup();
+    const a = join(crew("marcus"));
+    const b = join(custom, "Bia");
+    const c = join(custom, "Caio");
+    enter(c, "orla");
+    a.say("emote", { e: 2 });
+    expect(b.last("emote")).toEqual({ id: a.seat, area: "plaza", e: 2 });
+    expect(a.all("emote")).toHaveLength(0);
+    expect(c.all("emote")).toHaveLength(0);
+    a.say("emote", { e: 9 }).say("emote", { e: "1" }).say("emote", {});
+    expect(b.all("emote")).toHaveLength(1);
+    for (let i = 0; i < 10; i++) a.say("emote", { e: 0 });
+    expect(b.all("emote")).toHaveLength(EMOTE_BURST);
+    tick(EMOTE_WINDOW_MS + 10);
+    a.say("emote", { e: 3 });
+    expect(b.last("emote")!.e).toBe(3);
   });
 
   it("shares moves with the same area and corrects teleports and walls", () => {

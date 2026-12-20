@@ -10,7 +10,10 @@ import {
   cleanName,
   collides,
   doorTiles,
+  EMOTE_BURST,
+  EMOTE_WINDOW_MS,
   parseDevice,
+  parseEmote,
   parseGame,
   parseLook,
   parseMove,
@@ -41,6 +44,7 @@ export type OpenBattle = () => string;
 interface Seat extends PlayerInfo {
   device: string | null;
   battleTimes: number[];
+  emoteTimes: number[];
   peer: WorldPeer | null;
   droppedAt: number;
   lastMoveAt: number;
@@ -97,6 +101,7 @@ export class World {
     else if (t === "travel") this.onTravel(seat, d);
     else if (t === "look") this.onLook(seat, d);
     else if (t === "battle") this.onBattle(seat);
+    else if (t === "emote") this.onEmote(seat, d);
     else if (t === "playing") {
       seat.playing = parseGame(d);
       this.broadcast({ t: "updated", d: this.info(seat) });
@@ -168,6 +173,7 @@ export class World {
       lastMoveAt: this.clock.now(),
       chatTimes: [],
       battleTimes: [],
+      emoteTimes: [],
       dirty: true,
     };
     this.seats.set(seat.id, seat);
@@ -259,6 +265,13 @@ export class World {
     seat.peer?.send({ t: "battleRoom", d: { code } });
     const text = `${seat.name} entrou na sala ${code} do Visconde Battle. Aperte E num fliperama para jogar junto!`;
     for (const s of this.seats.values()) if (s.area === seat.area) s.peer?.send({ t: "notice", d: { area: seat.area, text } });
+  }
+
+  private onEmote(seat: Seat, raw: unknown): void {
+    const e = parseEmote(raw);
+    if (e === null || !allow(seat.emoteTimes, this.clock.now(), EMOTE_BURST, EMOTE_WINDOW_MS)) return;
+    const msg: WorldServerMsg = { t: "emote", d: { id: seat.id, area: seat.area, e } };
+    for (const s of this.seats.values()) if (s.id !== seat.id && s.area === seat.area) s.peer?.send(msg);
   }
 
   private onLook(seat: Seat, raw: unknown): void {
