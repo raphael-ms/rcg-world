@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { characterById, type CharacterId } from "@vb/data";
 import { connection } from "../net/Connection.ts";
 import { MenuInput } from "../ui/MenuInput.ts";
+import { speechBubble } from "../render/SpeechBubble.ts";
 import { Menu } from "../ui/Menu.ts";
 import { COLORS, hexColor, text } from "../ui/text.ts";
 import { VIEW, fitGame } from "../view.ts";
@@ -33,6 +34,8 @@ export class ResultsScene extends Phaser.Scene {
       text(this, width / 2, 20, "CAMPEÃO", { size: 8, color: COLORS.dim, align: "center" });
       text(this, width / 2, 34, c.name.toUpperCase(), { size: 16, color: c.color, align: "center", stroke: true });
       text(this, width / 2, 56, `"${c.nickname}"`, { size: 8, color: COLORS.gold, align: "center" });
+      const phrase = c.catchphrases[Math.floor(Math.random() * c.catchphrases.length)];
+      if (phrase) speechBubble(this, width / 2, 134, phrase, { below: true, maxWidth: 220, minX: 4, maxX: width - 4 });
       const s = this.add.sprite(width / 2, 130, "characters", `${c.id}/victory/0`).setOrigin(0.5, 1).setScale(2);
       s.play(`${c.id}/victory`);
     } else {
@@ -45,27 +48,27 @@ export class ResultsScene extends Phaser.Scene {
     sorted.forEach((p, i) => {
       const c = characterById(p.character);
       const x = startX + i * cellW;
-      this.add.rectangle(x, 166, 36, 36, hexColor(c.color)).setStrokeStyle(1, 0x000000);
-      this.add.image(x, 166, "avatars", `${c.id}/${p.id === data.winner ? "normal" : "defeated"}`);
-      text(this, x, 188, c.name.toUpperCase(), { align: "center" }).setScale(0.75);
-      text(this, x, 200, "★".repeat(p.wins) || "-", { color: COLORS.gold, align: "center" });
+      this.add.rectangle(x, 196, 36, 36, hexColor(c.color)).setStrokeStyle(1, 0x000000);
+      this.add.image(x, 196, "avatars", `${c.id}/${p.id === data.winner ? "normal" : "defeated"}`);
+      text(this, x, 218, c.name.toUpperCase(), { align: "center" }).setScale(0.75);
+      text(this, x, 230, "★".repeat(p.wins) || "-", { color: COLORS.gold, align: "center" });
     });
 
     if (data.online) {
-      text(this, width / 2, 250, "VOLTANDO PARA A SALA...", { color: COLORS.dim, align: "center" });
+      text(this, width / 2, 254, "VOLTANDO PARA A SALA...", { color: COLORS.dim, align: "center" });
       const off = connection().on((msg) => {
         if (msg.t === "lobby") this.scene.start("Lobby", { lobby: msg });
         else if (msg.t === "start") this.scene.start("OnlineMatch", { start: msg });
       });
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
-      this.menu = new Menu(this, 130, 270, [{ label: "SAIR DA SALA", select: () => (connection().close(), this.scene.start("Title")) }], 16);
+      this.menu = new Menu(this, 130, 280, [{ label: "SAIR DA SALA", select: () => (connection().close(), this.scene.start("Title")) }], 16);
       this.input2.prime();
       return;
     }
     const items = [];
     if (data.again) items.push({ label: "JOGAR DE NOVO", select: () => this.scene.start(data.again!.scene, data.again!.data) });
     items.push({ label: data.back ? "VOLTAR À SALA" : "MENU", select: () => this.scene.start(data.back?.scene ?? "Title", data.back?.data) });
-    this.menu = new Menu(this, 130, 240, items, 16);
+    this.menu = new Menu(this, 130, 262, items, 16);
     void height;
     this.input2.prime();
   }
