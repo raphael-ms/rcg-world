@@ -19,6 +19,7 @@ import {
   type GameId,
   type Interactable,
   type PlayerInfo,
+  type ServerMessages,
 } from "@vb/world-shared";
 import { FONT, GAMES } from "../config.ts";
 import { SINGLE_TILE_OBJECTS, buildGround, groundFrame, hash2, objectTexture, type GroundKey } from "../gfx/worldArt.ts";
@@ -118,22 +119,25 @@ export class WorldScene extends Phaser.Scene {
   private listen(): void {
     const { client, hud } = this.data_;
     const on = client.on.bind(client);
+    const onWelcome = (w: ServerMessages["welcome"]) => {
+      this.roster.clear();
+      for (const p of w.players) this.roster.set(p.id, p);
+      const mine = this.roster.get(w.you);
+      if (mine) {
+        this.me.info = { ...this.me.info, id: w.you };
+        if (mine.area !== this.area) this.buildArea(mine.area);
+        this.me.apply(mine);
+        this.me.teleport(mine.x, mine.y, mine.dir);
+      }
+      hud.clearChat();
+      for (const l of w.chat) this.showChat(l, false);
+      this.syncPeople();
+      this.refreshStatus();
+    };
+    // the first welcome came while joining, before this scene existed
+    if (client.lastWelcome) onWelcome(client.lastWelcome);
     this.unsubs.push(
-      on("welcome", (w) => {
-        this.roster.clear();
-        for (const p of w.players) this.roster.set(p.id, p);
-        const mine = this.roster.get(w.you);
-        if (mine) {
-          this.me.info = { ...this.me.info, id: w.you };
-          if (mine.area !== this.area) this.buildArea(mine.area);
-          this.me.apply(mine);
-          this.me.teleport(mine.x, mine.y, mine.dir);
-        }
-        hud.clearChat();
-        for (const l of w.chat) this.showChat(l, false);
-        this.syncPeople();
-        this.refreshStatus();
-      }),
+      on("welcome", onWelcome),
       on("joined", (p) => {
         this.roster.set(p.id, p);
         if (p.area === this.area) hud.system(`${p.name} chegou na ${AREAS[p.area].name}.`);
