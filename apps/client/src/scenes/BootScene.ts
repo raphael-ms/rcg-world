@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { ARENAS, TILE } from "@vb/data";
 import { FONT } from "../view.ts";
 
 export class BootScene extends Phaser.Scene {
@@ -16,6 +17,8 @@ export class BootScene extends Phaser.Scene {
     this.load.atlas("characters", "characters.png", "characters.json");
     this.load.atlas("avatars", "avatars.png", "avatars.json");
     this.load.animation("character-anims", "characters.anims.json");
+    this.load.spritesheet("fx", "fx.png", { frameWidth: TILE, frameHeight: TILE });
+    for (const a of ARENAS) this.load.spritesheet(`tiles-${a.id}`, `tiles-${a.id}.png`, { frameWidth: TILE, frameHeight: TILE });
   }
 
   create(): void {
