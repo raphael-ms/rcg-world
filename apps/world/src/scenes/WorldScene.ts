@@ -153,6 +153,7 @@ export class WorldScene extends Phaser.Scene {
         if (p.area === this.area) {
           hud.system(`${p.name} chegou na ${AREAS[p.area].name}.`);
           sfx.hello();
+          this.ping();
         }
         this.syncPeople();
         this.refreshStatus();
@@ -261,6 +262,7 @@ export class WorldScene extends Phaser.Scene {
     } else {
       this.people.get(line.id)?.say(line.text);
       sfx.chat();
+      this.ping();
     }
   }
 
@@ -601,7 +603,21 @@ export class WorldScene extends Phaser.Scene {
     hud.toast(`Abrindo ${game.title} numa nova aba. Volte para a praça quando quiser!`);
   }
 
+  private unread = 0;
+  private readonly baseTitle = document.title;
+
+  /** Something happened while this tab was hidden: count it in the tab's title. */
+  private ping(): void {
+    if (document.visibilityState === "visible") return;
+    this.unread++;
+    document.title = `(${this.unread}) ${this.baseTitle}`;
+  }
+
   private onVisible = (): void => {
+    if (document.visibilityState === "visible" && this.unread) {
+      this.unread = 0;
+      document.title = this.baseTitle;
+    }
     if (document.visibilityState === "visible" && this.playing) {
       this.playing = null;
       this.data_.client.playing(null);
