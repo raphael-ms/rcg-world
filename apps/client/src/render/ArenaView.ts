@@ -224,6 +224,7 @@ export class ArenaView {
       } else {
         img.setPosition(Math.round(o.x / SUB), Math.round(o.y / SUB)).setDepth(DEPTH.actor + o.y / SUB);
         img.setFlipX(o.vx < 0);
+        if (o.kind === "cart" && o.vy !== 0) img.setAngle(o.vy > 0 ? 90 : -90);
         if (o.kind === "ball") img.setAngle((state.tick * 12 * Math.sign(o.vx || o.vy)) % 360);
       }
     }

@@ -1,5 +1,6 @@
 import { BALANCE } from "@vb/data";
 import { generateArena, spawnPoints } from "./arena.ts";
+import { gimmickReserved, initGimmick } from "./gimmicks.ts";
 import { GRID_SIZE, center } from "./grid.ts";
 import type { GameState, MatchConfig, Player, PlayerSetup } from "./types.ts";
 
@@ -35,7 +36,7 @@ function freshPlayer(setup: PlayerSetup, spawn: number, mode: MatchConfig["mode"
 
 /** Reset the arena and players for a new round, keeping match score. */
 export function startRound(s: GameState): void {
-  generateArena(s);
+  generateArena(s, gimmickReserved(s.config.arena, s.config.mode));
   const setups = s.players.map((p) => ({ id: p.id, character: p.character }));
   s.players = setups.map((setup, i) => freshPlayer(setup, i, s.config.mode));
   s.bombs = [];
@@ -48,7 +49,7 @@ export function startRound(s: GameState): void {
   s.suddenDeathStep = 0;
   s.roundWinner = null;
   s.round += 1;
-  s.gimmick = { timer: 0, objects: [], flag: 0 };
+  s.gimmick = initGimmick(s);
 }
 
 export function createGame(config: Partial<MatchConfig>, players: PlayerSetup[], seed: number): GameState {
@@ -76,7 +77,7 @@ export function createGame(config: Partial<MatchConfig>, players: PlayerSetup[],
     wins: Object.fromEntries(players.map((p) => [p.id, 0])),
     roundWinner: null,
     matchWinner: null,
-    gimmick: { timer: 0, objects: [], flag: 0 },
+    gimmick: { timer: 0, objects: [], flag: 0, cool: {} },
   };
   startRound(s);
   return s;
