@@ -13,7 +13,8 @@
     "@vb/sim": "workspace:*",
     "tsx": "^4.23.16",
     "ws": "^8.23.4",
-    "@vb/protocol": "workspace:*"
+    "@vb/protocol": "workspace:*",
+    "@vb/world-shared": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"

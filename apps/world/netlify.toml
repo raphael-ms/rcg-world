@@ -1,0 +1,22 @@
+# The open world client, as its own Netlify site (base directory: apps/world).
+# games.rapha-marques.com proxies /world/* to it, next to /orla/ and /traffic-lights/.
+# Set VITE_WORLD_SERVER in the site's environment to the world server's URL.
+[build]
+  command = "cd ../.. && corepack enable && pnpm install --frozen-lockfile && pnpm --filter @vb/world build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Orla's shared avatar gallery, same-origin when the world is opened on its own site
+# (behind games.rapha-marques.com the hub's own /orla/* proxy answers first).
+[[redirects]]
+  from = "/orla/api/*"
+  to = "https://orla-christmas.netlify.app/api/:splat"
+  status = 200
+  force = true

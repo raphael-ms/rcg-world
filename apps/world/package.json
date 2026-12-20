@@ -1,0 +1,24 @@
+{
+  "name": "@vb/world",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "atlas": "tsx ../../scripts/build-atlas.ts && tsx scripts/copy-atlas.ts",
+    "dev": "pnpm atlas && vite",
+    "build": "pnpm atlas && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vb/data": "workspace:*",
+    "@vb/world-shared": "workspace:*",
+    "@fontsource/press-start-2p": "^5.3.1",
+    "phaser": "~3.90.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4"
+  }
+}

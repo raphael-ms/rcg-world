@@ -1,14 +1,19 @@
 import { randomBytes } from "node:crypto";
-import { createServer as createHttpServer, type Server } from "node:http";
+import { createServer as createHttpServer, type IncomingMessage, type Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { CODE_ALPHABET, ROOM_CODE_LENGTH, normalizeCode, sanitizeCommand, type ClientMsg, type ServerMsg } from "@vb/protocol";
+import { WORLD_PATH } from "@vb/world-shared";
 import { Room } from "./Room.ts";
+import { World } from "./world/World.ts";
+import { attachWorld } from "./world/attach.ts";
 
 const ROOM_IDLE_MS = 5 * 60_000;
 
 export interface GameServer {
   port: number;
   rooms: Map<string, Room>;
+  /** The open world (Praça do Visconde), on the /world WebSocket path. */
+  world: World;
   close(): Promise<void>;
 }
 
@@ -37,11 +42,12 @@ function parse(raw: unknown): ClientMsg | null {
 export function createServer(port: number, allowedOrigins: string[] = []): Promise<GameServer> {
   const rooms = new Map<string, Room>();
   const idleSince = new Map<string, number>();
+  const world = new World();
 
   const http: Server = createHttpServer((req, res) => {
     if (req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" });
-      res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+      res.end(JSON.stringify({ ok: true, rooms: rooms.size, world: world.online }));
       return;
     }
     res.writeHead(404).end();
@@ -53,7 +59,8 @@ export function createServer(port: number, allowedOrigins: string[] = []): Promi
     verifyClient: ({ origin }: { origin: string }) => allowedOrigins.length === 0 || allowedOrigins.includes(origin),
   });
 
-  wss.on("connection", (ws: WebSocket) => {
+  wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
+    if (req.url?.split("?")[0] === WORLD_PATH) return attachWorld(world, ws);
     let room: Room | null = null;
     let member: ReturnType<Room["rejoin"]> = null;
     const peer = {
@@ -110,6 +117,7 @@ export function createServer(port: number, allowedOrigins: string[] = []): Promi
   // One loop drives every room; each room keeps its own fixed-step accumulator.
   const loop = setInterval(() => {
     const now = Date.now();
+    world.update();
     for (const [code, room] of rooms) {
       room.update();
       if (room.empty) {
@@ -130,6 +138,7 @@ export function createServer(port: number, allowedOrigins: string[] = []): Promi
       resolve({
         port: actual,
         rooms,
+        world,
         close: () =>
           new Promise<void>((done) => {
             clearInterval(loop);

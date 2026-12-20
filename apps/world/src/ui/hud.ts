@@ -1,0 +1,118 @@
+import type { ConnectionStatus } from "../net/WorldClient.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** The DOM layer over the canvas: chat, status, area banner, prompts and toasts. */
+export class Hud {
+  readonly chatInput = $<HTMLInputElement>("chat-input");
+  private log = $("chat-log");
+  private banner = $("banner");
+  private prompt = $("prompt");
+  private toastEl = $("toast");
+  private status = $("status");
+  private statusText = $("status-text");
+  private bannerTimer = 0;
+  private toastTimer = 0;
+  private retryBtn: HTMLButtonElement | null = null;
+
+  constructor(onSend: (text: string) => void) {
+    $("hud").classList.remove("hidden");
+    this.chatInput.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        const text = this.chatInput.value.trim();
+        if (text) onSend(text);
+        this.chatInput.value = "";
+        this.chatInput.blur();
+      } else if (e.key === "Escape") {
+        this.chatInput.blur();
+      }
+    });
+    this.chatInput.addEventListener("keyup", (e) => e.stopPropagation());
+  }
+
+  onPromptClick(fn: () => void): void {
+    this.prompt.addEventListener("click", fn);
+  }
+
+  get typing(): boolean {
+    return document.activeElement === this.chatInput;
+  }
+
+  focusChat(): void {
+    this.chatInput.focus();
+  }
+
+  addLine(name: string, text: string, color?: string): void {
+    const line = document.createElement("div");
+    line.className = "line";
+    const b = document.createElement("b");
+    b.textContent = `${name}: `;
+    if (color) b.style.setProperty("--c", color);
+    line.append(b, document.createTextNode(text));
+    this.append(line);
+  }
+
+  system(text: string): void {
+    const line = document.createElement("div");
+    line.className = "sys";
+    line.textContent = text;
+    this.append(line);
+  }
+
+  clearChat(): void {
+    this.log.replaceChildren();
+  }
+
+  private append(el: HTMLElement): void {
+    const atBottom = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 24;
+    this.log.append(el);
+    while (this.log.childElementCount > 80) this.log.firstElementChild?.remove();
+    if (atBottom) this.log.scrollTop = this.log.scrollHeight;
+  }
+
+  showBanner(text: string): void {
+    this.banner.textContent = text;
+    this.banner.style.opacity = "1";
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => (this.banner.style.opacity = "0"), 2600);
+  }
+
+  setPrompt(html: string | null): void {
+    if (!html) {
+      this.prompt.classList.add("hidden");
+      return;
+    }
+    if (this.prompt.innerHTML !== html) this.prompt.innerHTML = html;
+    this.prompt.classList.remove("hidden");
+  }
+
+  toast(text: string, ms = 3200): void {
+    this.toastEl.textContent = text;
+    this.toastEl.style.opacity = "1";
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (this.toastEl.style.opacity = "0"), ms);
+  }
+
+  setStatus(s: ConnectionStatus, people: number, onRetry?: () => void): void {
+    this.status.dataset.s = s;
+    const words: Record<ConnectionStatus, string> = {
+      online: people === 1 ? "online · só você" : `online · ${people} pessoas`,
+      connecting: "conectando…",
+      reconnecting: "reconectando…",
+      offline: "offline · sozinho",
+    };
+    this.statusText.textContent = words[s];
+    if (s === "offline" && onRetry) {
+      if (!this.retryBtn) {
+        this.retryBtn = document.createElement("button");
+        this.retryBtn.textContent = "tentar conectar";
+        this.status.append(this.retryBtn);
+      }
+      this.retryBtn.onclick = onRetry;
+    } else {
+      this.retryBtn?.remove();
+      this.retryBtn = null;
+    }
+  }
+}

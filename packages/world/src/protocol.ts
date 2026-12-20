@@ -1,0 +1,192 @@
+import { CHARACTER_IDS, type CharacterId } from "@vb/data";
+import { isAreaId, type AreaId, type GameId } from "./maps.ts";
+
+/** Tunables shared by client and server. */
+export const WORLD = {
+  /** Walking speed, px per second. */
+  speed: 90,
+  /** How often a client sends its position, per second. */
+  sendHz: 15,
+  /** How often the server sends everyone's positions, per second. */
+  snapHz: 10,
+  /** Remote players are drawn this far in the past, so they move smoothly. */
+  interpDelayMs: 150,
+  maxPlayers: 60,
+  chatMax: 140,
+  /** Chat lines kept per area and sent to whoever walks in. */
+  chatHistory: 30,
+  chatBurst: 5,
+  chatWindowMs: 6000,
+  bubbleMs: 6000,
+  /** Seconds a dropped player keeps their place while the client reconnects. */
+  reconnectSeconds: 20,
+} as const;
+
+/**
+ * Player-made avatars from Orla's avatar builder. Keep these lists in step with
+ * orla/src/avatars/Avatars.ts and orla/netlify/lib/avatars-core.mjs.
+ */
+export const AVATAR_OPTIONS = {
+  skin: ["skin", "skinMid", "skinDark"],
+  style: ["short", "long", "curly", "bun", "bald", "hat"],
+  hair: ["black", "darkWood", "chestnut", "wood", "gold", "tan", "lightGrey", "white"],
+  shirt: ["red", "green", "blue", "plum", "gold", "sky", "pink", "darkGreen", "white", "ruby", "navy", "black"],
+  pants: ["navy", "black", "darkGrey", "wood", "plum", "blue", "white", "red", "pink"],
+  eyes: ["none", "glasses", "sunglasses"],
+  extra: ["none", "headphones"],
+} as const;
+
+export type AvatarPart = keyof typeof AVATAR_OPTIONS;
+export type CustomParts = { [K in AvatarPart]: (typeof AVATAR_OPTIONS)[K][number] };
+
+/** One of the Visconde crew, or a made-up extra. */
+export type Look = { kind: "crew"; id: CharacterId } | ({ kind: "custom" } & CustomParts);
+
+export const AVATAR_PARTS = Object.keys(AVATAR_OPTIONS) as AvatarPart[];
+
+export function parseLook(v: unknown): Look | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (o.kind === "crew") {
+    return (CHARACTER_IDS as readonly unknown[]).includes(o.id) ? { kind: "crew", id: o.id as CharacterId } : null;
+  }
+  if (o.kind === "custom") {
+    const out: Record<string, string> = { kind: "custom" };
+    for (const k of AVATAR_PARTS) {
+      const val = o[k];
+      if (!(AVATAR_OPTIONS[k] as readonly unknown[]).includes(val)) return null;
+      out[k] = val as string;
+    }
+    return out as unknown as Look;
+  }
+  return null;
+}
+
+export const NAME_MAX = 12;
+
+/** Names: letters, digits and spaces, accents kept, no control characters. */
+export function cleanName(s: unknown): string {
+  if (typeof s !== "string") return "";
+  return s
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .replace(/[^\p{L}\p{N} ]/gu, "")
+    .replace(/ +/g, " ")
+    .trim()
+    .slice(0, NAME_MAX)
+    .trim();
+}
+
+/** Chat: printable text only, collapsed whitespace, capped length. */
+export function cleanChat(s: unknown): string {
+  if (typeof s !== "string") return "";
+  return s
+    .normalize("NFC")
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, WORLD.chatMax)
+    .trim();
+}
+
+export const DIRS = ["down", "up", "left", "right"] as const;
+export type Dir = (typeof DIRS)[number];
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  look: Look;
+  area: AreaId;
+  x: number;
+  y: number;
+  dir: Dir;
+  moving: boolean;
+  /** The game this player has open in another tab, if any. */
+  playing: GameId | null;
+}
+
+export interface ChatLine {
+  id: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
+/** A compact position row in a snapshot: id, x, y, dir index, moving (0/1). */
+export type SnapRow = [string, number, number, number, number];
+
+export interface JoinOptions {
+  name: string;
+  look: Look;
+  /** A random id kept by the browser: joining again from it replaces its old seat. */
+  device?: string;
+}
+
+const DEVICE_RE = /^[a-z0-9]{8,40}$/;
+export const parseDevice = (v: unknown): string | null => (typeof v === "string" && DEVICE_RE.test(v) ? v : null);
+
+/** Messages the client sends. */
+export interface ClientMessages {
+  move: { x: number; y: number; dir: Dir; moving: boolean };
+  chat: { text: string };
+  travel: { to: AreaId };
+  look: { name: string; look: Look };
+  playing: { game: GameId | null };
+}
+
+/** Messages the server sends. */
+export interface ServerMessages {
+  welcome: { you: string; players: PlayerInfo[]; chat: ChatLine[] };
+  joined: PlayerInfo;
+  left: { id: string };
+  updated: PlayerInfo;
+  snap: { area: AreaId; rows: SnapRow[] };
+  chat: ChatLine & { area: AreaId };
+  arrived: { area: AreaId; x: number; y: number; chat: ChatLine[] };
+  correct: { x: number; y: number };
+}
+
+/** Why a join was refused. */
+export type JoinErrorCode = "taken" | "bad-look" | "full";
+
+/** On the wire, every message is `{ t, d }`: a type and its payload. */
+export type WorldClientMsg =
+  | { t: "join"; d: JoinOptions }
+  | { t: "ping" }
+  | { [K in keyof ClientMessages]: { t: K; d: ClientMessages[K] } }[keyof ClientMessages];
+
+export type WorldServerMsg =
+  | { t: "error"; d: { code: JoinErrorCode } }
+  | { t: "pong" }
+  | { [K in keyof ServerMessages]: { t: K; d: ServerMessages[K] } }[keyof ServerMessages];
+
+/** The WebSocket path of the world on the game server. */
+export const WORLD_PATH = "/world";
+
+export function parseMove(v: unknown): ClientMessages["move"] | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.x !== "number" || typeof o.y !== "number" || !Number.isFinite(o.x) || !Number.isFinite(o.y)) return null;
+  if (!(DIRS as readonly unknown[]).includes(o.dir)) return null;
+  return { x: o.x, y: o.y, dir: o.dir as Dir, moving: o.moving === true };
+}
+
+export function parseTravel(v: unknown): AreaId | null {
+  const to = v && typeof v === "object" ? (v as Record<string, unknown>).to : undefined;
+  return isAreaId(to) ? to : null;
+}
+
+export const GAME_IDS: readonly GameId[] = ["orla", "traffic", "battle"];
+
+export function parseGame(v: unknown): GameId | null {
+  const g = v && typeof v === "object" ? (v as Record<string, unknown>).game : undefined;
+  return (GAME_IDS as readonly unknown[]).includes(g) ? (g as GameId) : null;
+}
+
+/** Sliding-window rate limit: returns true if one more event fits. */
+export function allow(times: number[], now: number, burst: number, windowMs: number): boolean {
+  while (times.length && now - times[0]! > windowMs) times.shift();
+  if (times.length >= burst) return false;
+  times.push(now);
+  return true;
+}
