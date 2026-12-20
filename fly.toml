@@ -1,7 +1,8 @@
-# Game server on Fly.io, in São Paulo to keep ping low from Macaé.
+# Game server on Fly.io. Fly no longer offers São Paulo (gru); Ashburn (iad) is the closest
+# region to Macaé (about 120-140 ms), within the 150 ms the game is built for.
 # First deploy: fly launch --copy-config --no-deploy, then fly deploy.
 app = "visconde-battle"
-primary_region = "gru"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
