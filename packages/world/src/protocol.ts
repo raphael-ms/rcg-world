@@ -1,5 +1,6 @@
 import { CHARACTER_IDS, type CharacterId } from "@vb/data";
 import { isAreaId, type AreaId, type GameId } from "./maps.ts";
+import type { PongState } from "./pong.ts";
 
 /** Tunables shared by client and server. */
 export const WORLD = {
@@ -180,6 +181,10 @@ export interface ClientMessages {
   kick: Record<string, never>;
   /** Standing next to someone: a high five (0) or a hug (1), by MEETS index. */
   meet: { with: string; kind: number };
+  /** At the table tennis table: take a side, give it up, or swing (serve, smash, rematch). */
+  table: { do: PongAction };
+  /** My racket's place along the table's end. */
+  pad: { y: number };
 }
 
 /** Messages the server sends. */
@@ -208,6 +213,10 @@ export interface ServerMessages {
   goal: { side: "left" | "right"; by: string; left: number; right: number };
   /** Two people in an area high-fived or hugged. */
   met: { a: string; b: string; area: AreaId; kind: number };
+  /** The table tennis table, to everyone in its area, whenever something happens there. */
+  table: PongState;
+  /** Just the rackets, while they move. */
+  pads: { pads: [number, number] };
 }
 
 /** Why a join was refused. */
@@ -245,6 +254,19 @@ export const GAME_IDS: readonly GameId[] = ["orla", "traffic", "battle"];
 export function parseGame(v: unknown): GameId | null {
   const g = v && typeof v === "object" ? (v as Record<string, unknown>).game : undefined;
   return (GAME_IDS as readonly unknown[]).includes(g) ? (g as GameId) : null;
+}
+
+export const PONG_ACTIONS = ["join", "leave", "swing"] as const;
+export type PongAction = (typeof PONG_ACTIONS)[number];
+
+export function parsePong(v: unknown): PongAction | null {
+  const a = v && typeof v === "object" ? (v as Record<string, unknown>).do : undefined;
+  return (PONG_ACTIONS as readonly unknown[]).includes(a) ? (a as PongAction) : null;
+}
+
+export function parsePongPad(v: unknown): number | null {
+  const y = v && typeof v === "object" ? (v as Record<string, unknown>).y : undefined;
+  return typeof y === "number" && Number.isFinite(y) ? y : null;
 }
 
 /** The emotes, on keys 1–4. */
