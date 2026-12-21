@@ -58,6 +58,11 @@ export const sfx = {
   ]),
   /** Someone arrived in my area. */
   hello: () => play([{ f: 988, at: 0, dur: 0.1, type: "triangle", vol: 0.4 }, { f: 1319, at: 0.1, dur: 0.2, type: "triangle", vol: 0.4 }]),
+  /** Table tennis: ball on racket, ball on table, a point and a won match. `vol` fades with distance. */
+  racket: (vol: number, smash: boolean) => play([{ f: smash ? 1500 : 1150, at: 0, dur: smash ? 0.09 : 0.05, type: "triangle", slide: smash ? 500 : 800, vol: vol * (smash ? 1 : 0.8) }]),
+  bounce: (vol: number) => play([{ f: 720, at: 0, dur: 0.035, type: "triangle", slide: 520, vol: vol * 0.6 }]),
+  point: (mine: boolean) => play(mine ? [{ f: 784, at: 0, dur: 0.08, vol: 0.3 }, { f: 1047, at: 0.08, dur: 0.14, vol: 0.3 }] : [{ f: 330, at: 0, dur: 0.18, vol: 0.3, slide: 220 }]),
+  match: (mine: boolean) => play((mine ? [523, 659, 784, 1047] : [392, 349, 311, 262]).map((f, i) => ({ f, at: i * 0.12, dur: 0.16, vol: 0.3 }))),
   /** Opening a game or the mirror. */
   open: () => play([{ f: 330, at: 0, dur: 0.08, vol: 0.3 }, { f: 660, at: 0.07, dur: 0.14, vol: 0.3 }]),
   get muted() {
