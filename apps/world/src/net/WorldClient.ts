@@ -1,4 +1,4 @@
-import type { AreaId, ClientMessages, GameId, JoinErrorCode, Look, ServerMessages, WorldServerMsg } from "@vb/world-shared";
+import type { AreaId, ClientMessages, GameId, JoinErrorCode, Look, PongAction, PongState, ServerMessages, WorldServerMsg } from "@vb/world-shared";
 import { worldSocketUrl } from "../config.ts";
 
 type Handler<T> = (msg: T) => void;
@@ -39,6 +39,8 @@ export class WorldClient {
   status: ConnectionStatus = "offline";
   /** The latest welcome, for a scene that starts after it arrived. */
   lastWelcome: ServerMessages["welcome"] | null = null;
+  /** The table tennis table as last heard, and when. Null if this server has none. */
+  lastTable: { state: PongState; at: number } | null = null;
 
   /** Join the world; resolves once the server says welcome. */
   join(name: string, look: Look): Promise<void> {
@@ -77,6 +79,7 @@ export class WorldClient {
       return;
     }
     this.ws = ws;
+    this.lastTable = null;
     ws.onopen = () => ws.send(JSON.stringify({ t: "join", d: { ...ident, device: deviceId() } }));
     ws.onmessage = (e) => {
       let msg: WorldServerMsg;
@@ -106,6 +109,7 @@ export class WorldClient {
           onWelcome();
         }
       }
+      if (msg.t === "table") this.lastTable = { state: msg.d, at: performance.now() };
       this.emit(msg.t, msg.d as never);
     };
     ws.onclose = () => {
@@ -196,6 +200,14 @@ export class WorldClient {
 
   emote(e: number): void {
     this.send("emote", { e });
+  }
+
+  table(act: PongAction): void {
+    this.send("table", { do: act });
+  }
+
+  pad(y: number): void {
+    this.send("pad", { y });
   }
 
   playing(game: GameId | null): void {
