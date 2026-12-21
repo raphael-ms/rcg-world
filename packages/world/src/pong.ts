@@ -41,6 +41,7 @@ export interface PongFlight {
   y0: number;
   y1: number;
   dur: number;
+  serve: boolean;
   smash: boolean;
   /** It will miss the table. */
   out: boolean;
@@ -221,7 +222,7 @@ export class PongTable {
     // only a smash is risky: a normal hit always lands
     const out = smash && (y1 < -4 || y1 > PONG.width + 4);
     const pace = Math.max(PONG.minFlightMs, PONG.flightMs * 0.94 ** this.hits);
-    this.flight = { from, y0, y1: out ? y1 : clamp(y1, 6, PONG.width - 6), dur: Math.round(pace * (smash ? PONG.smash : 1)), smash, out };
+    this.flight = { from, y0, y1: out ? y1 : clamp(y1, 6, PONG.width - 6), dur: Math.round(pace * (smash ? PONG.smash : 1)), serve: this.hits === 0, smash, out };
     this.flightAt = at;
     this.hits++;
     this.rev++;

@@ -213,7 +213,7 @@ export function triggerAt(a: Area, x: number, y: number): Trigger | null {
   return null;
 }
 
-export type Interactable = { kind: "game"; game: GameId; tx: number; ty: number } | { kind: "mirror" | "pong"; tx: number; ty: number };
+export type Interactable = { kind: "game"; game: GameId; tx: number; ty: number } | { kind: "mirror"; tx: number; ty: number } | { kind: "pong"; tx: number; ty: number };
 
 /** The nearest game, mirror or table tennis table within reach of the feet, if any. */
 export function interactableNear(a: Area, x: number, y: number, reach = TILE * 1.25): Interactable | null {
