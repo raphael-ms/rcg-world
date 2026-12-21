@@ -12,11 +12,19 @@ import {
   doorTiles,
   EMOTE_BURST,
   EMOTE_WINDOW_MS,
+  PONG,
+  PONG_AREA,
+  PONG_TABLE,
+  PongTable,
+  ROBOT,
   parseDevice,
   parseEmote,
   parseGame,
   parseLook,
   parseMove,
+  parsePong,
+  parsePongPad,
+  pongStand,
   parseTravel,
   spawnPoint,
   type AreaId,
@@ -24,6 +32,7 @@ import {
   type JoinErrorCode,
   type Look,
   type PlayerInfo,
+  type PongResult,
   type SnapRow,
   type WorldServerMsg,
 } from "@vb/world-shared";
@@ -47,6 +56,7 @@ interface Seat extends PlayerInfo {
   emoteTimes: number[];
   typing: boolean;
   typingTimes: number[];
+  pongTimes: number[];
   peer: WorldPeer | null;
   droppedAt: number;
   lastMoveAt: number;
@@ -58,6 +68,10 @@ interface Seat extends PlayerInfo {
 const DOOR_REACH = TILE * 1.5;
 /** Extra distance allowed per move, on top of speed × elapsed time, for jitter. */
 const MOVE_SLACK = TILE;
+/** How close to the table one must be to take a side. */
+const PONG_REACH = TILE * 2;
+/** How often racket positions go out while they move. */
+const PONG_PADS_MS = 50;
 
 /**
  * The open world: everyone online walks Praça do Visconde and the game rooms,
@@ -71,6 +85,10 @@ export class World {
   private seats = new Map<string, Seat>();
   private chat = new Map<AreaId, ChatLine[]>();
   private lastSnap = 0;
+  private pong = new PongTable(Math.random, (r) => this.onPongResult(r));
+  private pongRev = 0;
+  private pongPadsAt = 0;
+  private pongPads = "";
 
   constructor(
     private clock: WorldClock = { now: () => Date.now() },
@@ -104,6 +122,11 @@ export class World {
     else if (t === "look") this.onLook(seat, d);
     else if (t === "battle") this.onBattle(seat);
     else if (t === "emote") this.onEmote(seat, d);
+    else if (t === "table") this.onPong(seat, d);
+    else if (t === "pad") {
+      const y = parsePongPad(d);
+      if (y !== null) this.pong.pad(seat.id, y, this.clock.now());
+    }
     else if (t === "typing") {
       const on = !!d && typeof d === "object" && (d as { on?: unknown }).on === true;
       if (on === seat.typing || allow(seat.typingTimes, this.clock.now(), 12, 6000)) this.setTyping(seat, on);
@@ -120,6 +143,7 @@ export class World {
     const seat = seatId ? this.seats.get(seatId) : undefined;
     if (!seat || seat.peer !== peer) return;
     this.setTyping(seat, false);
+    this.leavePong(seat);
     seat.peer = null;
     seat.droppedAt = this.clock.now();
     seat.moving = false;
@@ -132,6 +156,7 @@ export class World {
     for (const s of [...this.seats.values()]) {
       if (!s.peer && now - s.droppedAt > WORLD.reconnectSeconds * 1000) this.remove(s.id);
     }
+    this.updatePong(now);
     if (now - this.lastSnap >= 1000 / WORLD.snapHz) {
       this.lastSnap = now;
       this.sendSnapshots();
@@ -183,6 +208,7 @@ export class World {
       emoteTimes: [],
       typing: false,
       typingTimes: [],
+      pongTimes: [],
       dirty: true,
     };
     this.seats.set(seat.id, seat);
@@ -193,6 +219,7 @@ export class World {
 
   private welcome(seat: Seat): void {
     seat.peer?.send({ t: "welcome", d: { you: seat.id, players: [...this.seats.values()].map((s) => this.info(s)), chat: this.history(seat.area) } });
+    this.showPong(seat);
   }
 
   private remove(id: string): void {
@@ -227,7 +254,8 @@ export class World {
 
   private onMove(seat: Seat, raw: unknown): void {
     const msg = parseMove(raw);
-    if (!msg) return;
+    // at the table, the racket moves the player
+    if (!msg || this.pong.sideOf(seat.id) !== null) return;
     const t = this.clock.now();
     const elapsed = Math.min(1, Math.max(0, (t - seat.lastMoveAt) / 1000));
     const dist = Math.hypot(msg.x - seat.x, msg.y - seat.y);
@@ -254,7 +282,7 @@ export class World {
   /** Go through a door or exit: only if the player is standing at it. */
   private onTravel(seat: Seat, raw: unknown): void {
     const to = parseTravel(raw);
-    if (!to || to === seat.area) return;
+    if (!to || to === seat.area || this.pong.sideOf(seat.id) !== null) return;
     const door = doorTiles(seat.area).find((d) => d.to === to);
     if (!door) return;
     if (Math.hypot(seat.x - (door.tx * TILE + TILE / 2), seat.y - (door.ty * TILE + TILE / 2)) > DOOR_REACH) {
@@ -265,6 +293,7 @@ export class World {
     const p = spawnPoint(to, seat.area);
     Object.assign(seat, { area: to, x: p.x, y: p.y, dir: to === "plaza" ? "down" : "up", moving: false, dirty: true, lastMoveAt: this.clock.now() });
     seat.peer?.send({ t: "arrived", d: { area: to, x: p.x, y: p.y, chat: this.history(to) } });
+    this.showPong(seat);
     this.broadcast({ t: "updated", d: this.info(seat) });
   }
 
@@ -274,8 +303,62 @@ export class World {
     if (!allow(seat.battleTimes, this.clock.now(), 3, 10_000)) return;
     const code = this.openBattle();
     seat.peer?.send({ t: "battleRoom", d: { code } });
-    const text = `${seat.name} entrou na sala ${code} do Visconde Battle. Aperte E num fliperama para jogar junto!`;
-    for (const s of this.seats.values()) if (s.area === seat.area) s.peer?.send({ t: "notice", d: { area: seat.area, text } });
+    this.notice(seat.area, `${seat.name} entrou na sala ${code} do Visconde Battle. Aperte E num fliperama para jogar junto!`);
+  }
+
+  private notice(area: AreaId, text: string): void {
+    for (const s of this.seats.values()) if (s.area === area) s.peer?.send({ t: "notice", d: { area, text } });
+  }
+
+  private onPong(seat: Seat, raw: unknown): void {
+    const act = parsePong(raw);
+    const now = this.clock.now();
+    if (act === "swing") return this.pong.swing(seat.id, now);
+    if (act === "leave") return this.leavePong(seat);
+    if (act !== "join" || seat.area !== PONG_AREA || this.pong.sideOf(seat.id) !== null) return;
+    const t = PONG_TABLE;
+    const far = Math.hypot(Math.max(t.x - seat.x, 0, seat.x - t.x - t.w), Math.max(t.y - seat.y, 0, seat.y - t.y - t.h));
+    if (far > PONG_REACH || !allow(seat.pongTimes, now, 4, 10_000)) return;
+    // the nearer end, if it's free
+    const side = this.pong.join(seat.id, now, seat.x < t.x + t.w / 2 ? 0 : 1);
+    if (side === null) return;
+    const rival = this.seats.get(this.pong.seats[side === 0 ? 1 : 0] ?? "");
+    this.notice(PONG_AREA, rival ? `Ping-pong: ${seat.name} x ${rival.name}!` : `${seat.name} foi para a mesa de ping-pong. Aperte E na mesa para desafiar!`);
+  }
+
+  private leavePong(seat: Seat): void {
+    if (this.pong.leave(seat.id, this.clock.now())) Object.assign(seat, { moving: false, dirty: true, lastMoveAt: this.clock.now() });
+  }
+
+  private onPongResult(r: PongResult): void {
+    const name = (id: string) => (id === ROBOT ? "o robô" : (this.seats.get(id)?.name ?? "?"));
+    const text = `Ping-pong: ${name(r.winner)} venceu ${name(r.loser)} por ${r.score[0]} a ${r.score[1]}!`;
+    this.notice(PONG_AREA, text);
+  }
+
+  /** The table as it is now, for someone who just got to it. */
+  private showPong(seat: Seat): void {
+    if (seat.area === PONG_AREA) seat.peer?.send({ t: "table", d: this.pong.state(this.clock.now()) });
+  }
+
+  private updatePong(now: number): void {
+    this.pong.update(now);
+    for (const side of [0, 1] as const) {
+      const seat = this.seats.get(this.pong.seats[side] ?? "");
+      if (!seat) continue;
+      const p = pongStand(side, this.pong.pads[side] / PONG.width);
+      const moving = Math.abs(p.y - seat.y) > 0.2;
+      if (moving || moving !== seat.moving || p.x !== seat.x || p.dir !== seat.dir) Object.assign(seat, { ...p, moving, lastMoveAt: now, dirty: true });
+    }
+    const pads = this.pong.pads.map((y) => Math.round(y)).join();
+    let msg: WorldServerMsg | null = null;
+    if (this.pong.rev !== this.pongRev) msg = { t: "table", d: this.pong.state(now) };
+    else if (pads !== this.pongPads && now - this.pongPadsAt >= PONG_PADS_MS) msg = { t: "pads", d: { pads: [...this.pong.pads] } };
+    if (!msg) return;
+    this.pongRev = this.pong.rev;
+    this.pongPads = pads;
+    this.pongPadsAt = now;
+    for (const s of this.seats.values()) if (s.area === PONG_AREA) s.peer?.send(msg);
   }
 
   private setTyping(seat: Seat, on: boolean): void {
