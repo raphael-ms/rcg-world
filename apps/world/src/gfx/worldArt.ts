@@ -358,6 +358,29 @@ function dogBed(): Pix {
   return p.outline();
 }
 
+/** The table tennis table: its top sits 8 px above the tiles' top edge. Keep in step with PongTableView. */
+function pongTable(w: number, h: number): Pix {
+  const p = new Pix(w, h + 8);
+  const top = h - 6;
+  for (const x of [5, w - 9]) p.rect(x, top, 4, 13, "darkGrey");
+  p.rect(1, 1, w - 2, top, "blue").rect(1, top + 1, w - 2, 3, "navy");
+  p.rect(1, 1, w - 2, 1, "white").rect(1, top, w - 2, 1, "white").rect(1, 1, 1, top, "white").rect(w - 2, 1, 1, top, "white");
+  for (let x = 2; x < w - 2; x += 2) p.px(x, 1 + top / 2, "sky");
+  // the net, with its posts
+  p.rect(w / 2 - 1, 0, 2, top + 3, "lightGrey").rect(w / 2 - 1, 0, 2, 2, "darkGrey").rect(w / 2 - 1, top + 2, 2, 2, "darkGrey");
+  return p.outline();
+}
+
+/** The robot that plays whoever has no opponent, facing right. */
+export function robot(): Pix {
+  const p = new Pix(20, 30);
+  p.rect(9, 1, 2, 4, "darkGrey").rect(8, 0, 4, 2, "red");
+  p.rect(4, 5, 12, 9, "lightGrey").rect(8, 7, 8, 5, "navy").rect(10, 8, 1, 2, "screen").rect(13, 8, 1, 2, "screen");
+  p.rect(5, 15, 10, 8, "grey").rect(7, 17, 3, 2, "gold").rect(15, 16, 4, 2, "darkGrey").rect(3, 16, 2, 5, "darkGrey");
+  p.rect(5, 24, 10, 4, "darkGrey").rect(6, 25, 2, 2, "lightGrey").rect(12, 25, 2, 2, "lightGrey");
+  return p.outline();
+}
+
 function screens(w: number): Pix {
   const p = new Pix(w, 30);
   for (let x = 2; x < w - 20; x += 24) {
@@ -434,6 +457,7 @@ export function objectTexture(scene: Phaser.Scene, theme: Theme, ch: string, w: 
     case "t": pix = table(W, h * TILE); break;
     case "k": pix = dogBed(); break;
     case "K": pix = screens(W); break;
+    case "N": pix = pongTable(W, h * TILE); break;
     case "c": pix = consoleDesk(W); break;
     case "y": pix = cone(); break;
     case "v": pix = vending(W); break;

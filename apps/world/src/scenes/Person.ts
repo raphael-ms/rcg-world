@@ -83,6 +83,12 @@ export class Person {
     else this.sprite.setTexture(this.texture, DIRS.indexOf(this.dir) * 4);
   }
 
+  /** My standing picture facing `dir`, for drawing outside the scene. */
+  portrait(dir: Dir): Phaser.Textures.Frame {
+    const t = this.scene.textures;
+    return this.isCrew ? t.getFrame("characters", `${this.prefix}/walk_${dir}/0`) : t.getFrame(this.texture, DIRS.indexOf(dir) * 4);
+  }
+
   /** A snapshot row arrived for this (remote) person. */
   push(x: number, y: number, dir: Dir, moving: boolean): void {
     this.buffer.push({ t: performance.now(), x, y, dir, moving });

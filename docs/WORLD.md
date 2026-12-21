@@ -9,6 +9,7 @@ A small online world where the group walks around and chats, and each building i
 - **Playing:** a game opens in a new tab and your name tag shows "jogando" until you come back to the world's tab.
 - **Playing together:** at the arena's cabinets, E asks the server for the arena's shared Visconde Battle room. The server reuses the arena lobby while it's still open (or opens a new one) and keeps it alive for 90 s, so everyone who presses E lands in the same room (`/visconde-battle/?room=CODE`). The arena's chat announces the code.
 - **Who's online:** click the status box (`online · N pessoas +`) for the list of everyone online and where they are, or which game they're playing.
+- **Table tennis:** walk up to the table in the plaza, by the mirror, and press E. You play a robot until someone else presses E and takes its place (the score starts again). Move the racket with ↑ ↓, W S, the mouse or a finger; space, a click or the button serves. The ball leaves the racket at an angle that depends on how far from its centre you hit it. Swing just before the ball arrives to smash: faster, but off the racket's edge it can fly out. First to 11, two ahead. Everyone in the plaza sees the match live on the table. Esc leaves; 45 s without touching anything gives up the side. Offline you can still play the robot.
 - **Emotes:** keys 1–4, or the buttons over the chat, pop 👋 😂 ❤️ 👍 over your head for your area (4 per 4 s).
 - **Sounds:** small synthesized blips for chat, emotes, doors and arrivals. **M** mutes, and the choice is remembered.
 - **Day and night:** the plaza follows São Paulo's clock (warm at dawn and dusk, blue at night with the lamps lit and fireflies over the grass). Water twinkles by day. Rooms are always lit. `?hour=21` previews a time.
@@ -33,6 +34,7 @@ In dev, `/orla/*` is proxied to Orla's live site, so the extras gallery is the r
 | --- | --- | --- |
 | Maps, collision, protocol | `packages/world` | ASCII maps, doors, spawn points, look and chat validation, the `{ t, d }` messages. Shared by client and server, tested with Vitest. |
 | World | `apps/server/src/world/World.ts` | Runs inside the game server, on the `/world` WebSocket path. Clients move themselves; the world checks speed, walls and doors, cleans and rate-limits chat, and keeps chat history per area. |
+| Table tennis | `packages/world/src/pong.ts`, `apps/world/src/pong` | `PongTable` has the rules and the robot. The server runs it; offline (or on a server without the table) the client runs its own. Each hit is one `table` message describing the ball's whole flight, so it stays smooth on a slow connection; `pads` messages carry the rackets. |
 | Client | `apps/world` | Vite + Phaser. Picker and builder (DOM), world scene, HUD. Remote players are drawn 150 ms in the past and interpolated. |
 
 **Seats.** Each browser keeps a random device id. If its connection drops, its seat stays in the world for 20 s, and rejoining from the same browser (a reconnect, a refresh, a second tab) takes that seat back, in the same room and spot. Each crew member can be online only once.

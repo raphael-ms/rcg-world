@@ -8,6 +8,7 @@
  *                    _  floor        r  rug            e  exit to the plaza
  * Legend, solid:     h  hedge        T  tree           b  bench        l  lamp post
  *                    ~  water        F  fountain       M  mirror (change your look)
+ *                    N  table tennis table (its two ends must stay walkable)
  *                    O R A  buildings: Orla's house, traffic control, Visconde arena
  *                    W  wall         G  the game (TV, control desk, arcade cabinet)
  *                    X  Christmas tree   s sofa   p plant   t table   k dog bed
@@ -56,8 +57,8 @@ export const AREAS: Record<AreaId, Area> = {
       "h....ff....T..=b========b=......T...T..h",
       "h..T..........l==========l.............h",
       "h.......T..........==........T.........h",
-      "h..................==.M.............T..h",
-      "h.....T.........ff.==............T.....h",
+      "h..................==.M..NNN........T..h",
+      "h.....T.........ff.==....NNN.....T.....h",
       "h..........T.......@@..ff..b..~~~......h",
       "h.T....b...........==.........~~~....T.h",
       "h......................................h",
@@ -212,9 +213,9 @@ export function triggerAt(a: Area, x: number, y: number): Trigger | null {
   return null;
 }
 
-export type Interactable = { kind: "game"; game: GameId; tx: number; ty: number } | { kind: "mirror"; tx: number; ty: number };
+export type Interactable = { kind: "game"; game: GameId; tx: number; ty: number } | { kind: "mirror"; tx: number; ty: number } | { kind: "pong"; tx: number; ty: number };
 
-/** The nearest game or mirror within reach of the feet, if any. */
+/** The nearest game, mirror or table tennis table within reach of the feet, if any. */
 export function interactableNear(a: Area, x: number, y: number, reach = TILE * 1.25): Interactable | null {
   const tx0 = toTile(x);
   const ty0 = toTile(y - FEET.height / 2);
@@ -223,14 +224,14 @@ export function interactableNear(a: Area, x: number, y: number, reach = TILE * 1
   for (let ty = ty0 - 2; ty <= ty0 + 2; ty++) {
     for (let tx = tx0 - 2; tx <= tx0 + 2; tx++) {
       const c = tileAt(a, tx, ty);
-      if (c !== "G" && c !== "M") continue;
+      if (c !== "G" && c !== "M" && c !== "N") continue;
       // distance from the feet to the nearest edge of the tile
       const ex = Math.max(tx * TILE - x, 0, x - (tx + 1) * TILE);
       const ey = Math.max(ty * TILE - (y - FEET.height / 2), 0, y - FEET.height / 2 - (ty + 1) * TILE);
       const d = Math.hypot(ex, ey);
       if (d > reach || d >= bestD) continue;
       bestD = d;
-      best = c === "M" ? { kind: "mirror", tx, ty } : a.game ? { kind: "game", game: a.game, tx, ty } : null;
+      best = c === "M" ? { kind: "mirror", tx, ty } : c === "N" ? { kind: "pong", tx, ty } : a.game ? { kind: "game", game: a.game, tx, ty } : null;
     }
   }
   return best;
@@ -274,6 +275,23 @@ export function doorTiles(area: AreaId): { tx: number; ty: number; to: AreaId }[
     });
   }
   return find(a, "e").map((d) => ({ ...d, to: "plaza" as AreaId }));
+}
+
+/** The area with the table tennis table, and the table's rectangle in px. */
+export const PONG_AREA: AreaId = "plaza";
+export const PONG_TABLE = (() => {
+  const cells = find(AREAS[PONG_AREA], "N");
+  const x0 = Math.min(...cells.map((c) => c.tx));
+  const y0 = Math.min(...cells.map((c) => c.ty));
+  const x1 = Math.max(...cells.map((c) => c.tx)) + 1;
+  const y1 = Math.max(...cells.map((c) => c.ty)) + 1;
+  return { x: x0 * TILE, y: y0 * TILE, w: (x1 - x0) * TILE, h: (y1 - y0) * TILE };
+})();
+
+/** Where a player stands at their end of the table; `along` is their racket's place on it, 0 to 1. */
+export function pongStand(side: 0 | 1, along: number): { x: number; y: number; dir: "left" | "right" } {
+  const t = PONG_TABLE;
+  return { x: side === 0 ? t.x - 10 : t.x + t.w + 10, y: t.y + 9 + along * (t.h - 11), dir: side === 0 ? "right" : "left" };
 }
 
 /** Bounding rectangles of the plaza's buildings, in tiles, for drawing them. */
