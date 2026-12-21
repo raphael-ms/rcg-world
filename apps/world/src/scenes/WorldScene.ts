@@ -10,6 +10,10 @@ import {
   MEETS,
   courtRect,
   EMOTES,
+  PONG,
+  PONG_AREA,
+  PONG_TABLE,
+  ROBOT,
   TILE,
   WORLD,
   areaSize,
@@ -17,6 +21,7 @@ import {
   doorTiles,
   interactableNear,
   moveWithCollision,
+  pongStand,
   spawnPoint,
   tileAt,
   triggerAt,
@@ -33,6 +38,9 @@ import {
 import { FONT, GAMES } from "../config.ts";
 import { SINGLE_TILE_OBJECTS, ballTexture, buildGround, groundFrame, hash2, objectTexture, type GroundKey } from "../gfx/worldArt.ts";
 import type { WorldClient } from "../net/WorldClient.ts";
+import { PongGame } from "../pong/PongGame.ts";
+import { PongPanel } from "../pong/PongPanel.ts";
+import { PongTableView } from "../pong/PongTableView.ts";
 import type { Hud } from "../ui/hud.ts";
 import type { Me } from "../ui/picker.ts";
 import { Person, textRes } from "./Person.ts";
@@ -47,7 +55,7 @@ export interface WorldData {
   reconnect: () => void;
 }
 
-const OBJECT_TILES = new Set(["T", "l", "b", "M", "F", "O", "R", "A", "X", "G", "s", "p", "t", "k", "K", "c", "y", "v", "P", "I", "S", "L", "n", "a", "j", "q", "u", "g", "J", "Y"]);
+const OBJECT_TILES = new Set(["T", "l", "b", "M", "F", "O", "R", "A", "X", "G", "s", "p", "t", "k", "K", "c", "y", "v", "P", "I", "S", "L", "n", "a", "j", "q", "u", "g", "J", "Y", "Z"]);
 
 /** What Arthur shouts when he turns into the buffalo. */
 const BUFFALO_CRY = characterById("arthur").catchphrases[0] ?? "Eu sou um búfalo animal!";
@@ -75,6 +83,9 @@ export class WorldScene extends Phaser.Scene {
   private sendAcc = 0;
   private playing: GameId | null = null;
   private unsubs: (() => void)[] = [];
+  private pong!: PongGame;
+  private pongPanel!: PongPanel;
+  private pongTable: PongTableView | null = null;
   /** Where a tap or click asked to walk to. */
   private target: { x: number; y: number; stuck: number } | null = null;
 
@@ -98,7 +109,10 @@ export class WorldScene extends Phaser.Scene {
     };
     kb.on("keydown", (e: KeyboardEvent) => {
       if (hud.typing || this.busy) return;
-      if (e.key === "Enter") {
+      if (this.pong.mySide !== null && (e.key === "Escape" || e.key === " " || e.key.toLowerCase() === "e")) {
+        e.preventDefault();
+        if (!e.repeat) this.pong.act(e.key === "Escape" ? "leave" : "swing");
+      } else if (e.key === "Enter") {
         e.preventDefault();
         hud.focusChat();
       } else if (e.key === "e" || e.key === "E" || e.key === " ") {
@@ -115,7 +129,7 @@ export class WorldScene extends Phaser.Scene {
     });
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
       hud.chatInput.blur();
-      if (this.busy || this.traveling) return;
+      if (this.busy || this.traveling || this.pong.mySide !== null) return;
       this.target = { x: ptr.worldX, y: ptr.worldY + 4, stuck: 0 };
     });
     hud.onPromptClick(() => !this.busy && this.interact());
@@ -128,6 +142,16 @@ export class WorldScene extends Phaser.Scene {
     const mine: PlayerInfo = { id, name: this.data_.me.name, look: this.data_.me.look, area: "plaza", x: start.x, y: start.y, dir: "down", moving: false, playing: null, effect: null };
     this.roster.set(id, mine);
     this.me = new Person(this, mine, true);
+    this.pong = new PongGame(client, () => this.me.info.id, () => this.pongVolume());
+    this.pongPanel = new PongPanel(this.pong, {
+      nameOf: (seat) => this.pongName(seat),
+      portrait: (side) => {
+        const seat = this.pong.state?.seats[side];
+        if (!seat) return null;
+        if (seat === ROBOT) return this.textures.getFrame("robot");
+        return (seat === this.me.info.id ? this.me : this.people.get(seat))?.portrait(side === 0 ? "right" : "left") ?? null;
+      },
+    });
     this.buildArea("plaza");
 
     this.listen();
@@ -229,6 +253,7 @@ export class WorldScene extends Phaser.Scene {
         this.me.teleport(x, y);
         this.traveling = false;
       }),
+      on("pads", ({ pads }) => this.pong.onPads(pads)),
       on("status", () => this.refreshStatus()),
       on("drank", ({ id, area, effect }) => {
         if (area === this.area) this.celebrate(this.personFor(id), effect);
@@ -483,6 +508,11 @@ export class WorldScene extends Phaser.Scene {
     }
     if (id === "plaza") this.buildCourt();
     if (a.theme === "outdoor") this.buildNight(width * TILE, height * TILE);
+    this.pongTable = null;
+    if (id === PONG_AREA) {
+      this.pongTable = new PongTableView(this, this.pong, (seat) => this.pongName(seat));
+      this.areaObjects.push(...this.pongTable.objects);
+    }
     this.buildAmbience();
     this.syncPeople();
     this.fitCamera();
@@ -751,7 +781,16 @@ export class WorldScene extends Phaser.Scene {
       this.drink();
       return;
     }
+    if (it.kind === "pong" && !this.pongFree()) {
+      hud.toast("A mesa está ocupada. Fique por perto para jogar a próxima!");
+      return;
+    }
     sfx.open();
+    if (it.kind === "pong") {
+      this.target = null;
+      this.pong.act("join");
+      return;
+    }
     if (it.kind === "mirror") {
       void this.openMirror();
       return;
@@ -782,6 +821,51 @@ export class WorldScene extends Phaser.Scene {
     if (tab) tab.opener = null;
     else location.href = game.url;
     hud.toast(`Abrindo ${game.title} numa nova aba. Volte para a praça quando quiser!`);
+  }
+
+  private pongName(seat: string): string {
+    return seat === ROBOT ? "Robô" : (this.roster.get(seat)?.name ?? "?");
+  }
+
+  /** Is there a side for me: an empty one, or the robot's? */
+  private pongFree(): boolean {
+    const s = this.pong.state;
+    return !s || s.seats.some((x) => x === null || x === ROBOT);
+  }
+
+  /** The table is loud up close and silent across the plaza. */
+  private pongVolume(): number {
+    if (this.area !== PONG_AREA) return 0;
+    if (this.pong.mySide !== null) return 0.7;
+    const d = Math.hypot(this.me.x - (PONG_TABLE.x + PONG_TABLE.w / 2), this.me.y - (PONG_TABLE.y + PONG_TABLE.h / 2));
+    return Math.max(0, 0.45 * (1 - d / (TILE * 9)));
+  }
+
+  /** No prompt while two people play: the score is over the table, and the prompt would cover the match. */
+  private pongPrompt(): string | null {
+    const s = this.pong.state;
+    const person = s?.seats.find((x) => x && x !== ROBOT);
+    if (!s || !person) return "<kbd>E</kbd> Jogar ping-pong<small>contra o robô, até alguém desafiar você</small>";
+    if (this.pongFree()) return `<kbd>E</kbd> Desafiar <b>${this.pongName(person)}</b><small>ping-pong · até ${PONG.winAt} pontos</small>`;
+    return null;
+  }
+
+  /** While I'm at the table, up and down move my racket, and I stand behind it. */
+  private updatePong(dt: number, typing: boolean): void {
+    if (this.pong.mySide !== null && !typing) {
+      const K = this.keys;
+      const dir = Number(K.down!.isDown || K.s!.isDown) - Number(K.up!.isDown || K.w!.isDown);
+      if (dir !== 0) this.pongPanel.target = null; // the keyboard takes over from the pointer
+      this.pong.steer(dir, this.pongPanel.target, dt);
+    }
+    this.pong.update(dt);
+    const side = this.pong.mySide;
+    if (side !== null) {
+      const p = pongStand(side, this.pong.pads[side] / PONG.width);
+      this.me.setPose(p.x, p.y, p.dir, Math.abs(p.y - this.me.y) > 0.05);
+    }
+    this.pongTable?.update();
+    this.pongPanel.update();
   }
 
   private unread = 0;
@@ -843,9 +927,11 @@ export class WorldScene extends Phaser.Scene {
   override update(_time: number, deltaMs: number): void {
     const { hud, client } = this.data_;
     const dt = Math.min(deltaMs, 50) / 1000;
+    this.updatePong(dt, hud.typing);
+    const atTable = this.pong.mySide !== null;
     let dx = 0;
     let dy = 0;
-    if (!hud.typing && !this.busy && !this.traveling) {
+    if (!hud.typing && !this.busy && !this.traveling && !atTable) {
       const K = this.keys;
       if (K.left!.isDown || K.a!.isDown) dx -= 1;
       if (K.right!.isDown || K.d!.isDown) dx += 1;
@@ -876,30 +962,31 @@ export class WorldScene extends Phaser.Scene {
       else dir = horiz ?? vert ?? dir;
       if (this.target) this.target.stuck = Math.hypot(p.x - this.me.x, p.y - this.me.y) < 0.2 ? this.target.stuck + deltaMs : 0;
       this.me.setPose(p.x, p.y, dir, true);
-    } else if (this.me.moving) {
+    } else if (this.me.moving && !atTable) {
       this.me.setPose(this.me.x, this.me.y, dir, false);
     }
 
     // send my position a few times a second, and once more when I stop
     this.sendAcc += deltaMs;
     const pose = `${Math.round(this.me.x * 10)},${Math.round(this.me.y * 10)},${this.me.dir},${this.me.moving}`;
-    if (pose !== this.lastSent && (this.sendAcc >= 1000 / WORLD.sendHz || !this.me.moving)) {
+    if (!atTable && pose !== this.lastSent && (this.sendAcc >= 1000 / WORLD.sendHz || !this.me.moving)) {
       this.sendAcc = 0;
       this.lastSent = pose;
       client.move({ x: this.me.x, y: this.me.y, dir: this.me.dir, moving: this.me.moving });
     }
 
     // doors
-    if (!this.traveling) {
+    if (!this.traveling && !atTable) {
       const trig = triggerAt(AREAS[this.area], this.me.x, this.me.y);
       if (trig) this.enter(trig.kind === "door" ? trig.to : "plaza");
     }
 
     // things to use
-    const thing = this.busy ? null : interactableNear(AREAS[this.area], this.me.x, this.me.y);
-    const friend = this.busy ? null : this.nearestPerson();
-    this.near = thing ?? (!this.busy && this.ballNear() ? { kind: "ball" } : friend ? { kind: "person", who: friend } : null);
+    const thing = this.busy || atTable ? null : interactableNear(AREAS[this.area], this.me.x, this.me.y);
+    const friend = this.busy || atTable ? null : this.nearestPerson();
+    this.near = thing ?? (!this.busy && !atTable && this.ballNear() ? { kind: "ball" } : friend ? { kind: "person", who: friend } : null);
     if (!this.near) hud.setPrompt(null);
+    else if (this.near.kind === "pong") hud.setPrompt(this.pongPrompt());
     else if (this.near.kind === "mirror") hud.setPrompt("<kbd>E</kbd> Trocar de visual<small>escolha outro personagem ou crie um visitante</small>");
     else if (this.near.kind === "juice") hud.setPrompt("<kbd>E</kbd> Tomar <b>Suco com água de bica</b><small>receita da Tia Lila · deixa você mais feliz</small>");
     else if (this.near.kind === "ball") hud.setPrompt(`<kbd>E</kbd> Chutar a bola${friend ? ` · <kbd>Q</kbd> ${MEETS[1].label}` : ""}<small>ou ande em cima dela para conduzir</small>`);

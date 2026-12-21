@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMOTES, allow, cleanChat, parseEmote, cleanName, parseGame, parseLook, parseMove, parseTravel, WORLD } from "../src/index.ts";
+import { EMOTES, allow, cleanChat, parseEmote, cleanName, parseGame, parseLook, parseMove, parsePong, parsePongPad, parseTravel, WORLD } from "../src/index.ts";
 
 describe("looks", () => {
   it("accepts a crew member and rejects unknown ids", () => {
@@ -45,6 +45,13 @@ describe("messages", () => {
     expect(parseTravel({ to: "moon" })).toBeNull();
     expect(parseGame({ game: "battle" })).toBe("battle");
     expect(parseGame({ game: null })).toBeNull();
+  });
+
+  it("parses table tennis actions and racket positions", () => {
+    expect(parsePong({ do: "swing" })).toBe("swing");
+    for (const bad of [{ do: "cheat" }, {}, null, "join"]) expect(parsePong(bad)).toBeNull();
+    expect(parsePongPad({ y: 12.5 })).toBe(12.5);
+    for (const bad of [{ y: NaN }, { y: "1" }, {}, null]) expect(parsePongPad(bad)).toBeNull();
   });
 
   it("rate limits bursts and lets them through again later", () => {

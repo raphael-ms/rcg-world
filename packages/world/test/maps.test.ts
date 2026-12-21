@@ -13,6 +13,9 @@ import {
   collides,
   doorTiles,
   interactableNear,
+  PONG_AREA,
+  PONG_TABLE,
+  pongStand,
   isSolid,
   moveWithCollision,
   spawnPoint,
@@ -49,7 +52,7 @@ describe("maps", () => {
     const { width } = areaSize(a);
     for (const row of a.rows) {
       expect(row.length).toBe(width);
-      expect(row).toMatch(/^[.=f@d_rehTbl~FMORAWGXsptkKcyvPISLnajqugJQNHY]+$/);
+      expect(row).toMatch(/^[.=f@d_rehTbl~FMORAWGXsptkKcyvPISLnajqugJQNHYZ]+$/);
     }
   });
 
@@ -69,7 +72,7 @@ describe("maps", () => {
     for (const d of doorTiles(id)) expect(seen.has(`${d.tx},${d.ty}`), `door ${d.tx},${d.ty}`).toBe(true);
     a.rows.forEach((row, ty) =>
       [...row].forEach((c, tx) => {
-        if (c !== "G" && c !== "M" && c !== "J") return;
+        if (c !== "G" && c !== "M" && c !== "J" && c !== "Z") return;
         const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${tx + dx!},${ty + dy!}`));
         expect(next, `${c} at ${tx},${ty}`).toBe(true);
       }),
@@ -93,6 +96,21 @@ describe("maps", () => {
     const r = buildingRects();
     expect(r.map((b) => b.area).sort()).toEqual([...ROOMS].sort());
     for (const b of r) expect(b.h).toBe(4);
+  });
+});
+
+describe("the table tennis table", () => {
+  it("is one 3x2 block with room to stand and slide at both ends, in reach of it", () => {
+    const a = AREAS[PONG_AREA];
+    expect([PONG_TABLE.w, PONG_TABLE.h]).toEqual([3 * TILE, 2 * TILE]);
+    expect(a.rows.join("").match(/Z/g)).toHaveLength(6);
+    for (const side of [0, 1] as const) {
+      for (let k = 0; k <= 1; k += 0.1) {
+        const p = pongStand(side, k);
+        expect(collides(a, p.x, p.y), `side ${side} at ${k}`).toBe(false);
+        expect(interactableNear(a, p.x, p.y)).toMatchObject({ kind: "pong" });
+      }
+    }
   });
 });
 

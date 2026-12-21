@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { EMOTE_BURST, EMOTE_WINDOW_MS, TILE, WORLD, WORLD_PATH, ballSpot, doorTiles, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
+import { EMOTE_BURST, EMOTE_WINDOW_MS, PONG, PONG_TABLE, ROBOT, TILE, WORLD, WORLD_PATH, ballSpot, doorTiles, pongStand, spawnPoint, type WorldServerMsg } from "@vb/world-shared";
 import { World, type WorldPeer } from "../src/world/World.ts";
 import { createServer } from "../src/server.ts";
 
@@ -361,6 +361,92 @@ describe("the football court", () => {
     expect(watcher.last("notice")!.text).toBe("GOOOL de Raphael! Placar: 1 x 0");
     for (let i = 0; i < 50; i++) tick(50);
     expect(watcher.last("ball")).toMatchObject({ x: spot.x, y: spot.y, vx: 0, vy: 0, left: 1, right: 0 });
+  });
+});
+
+describe("the table tennis table", () => {
+  /** From the plaza's spawn to one end of the table. */
+  function atTable() {
+    const g = setup();
+    const go = (p: Peer, side: 0 | 1) => {
+      const y = PONG_TABLE.y - 8;
+      const end = pongStand(side, 0.5);
+      g.walk(p, [{ x: 21 * TILE, y: spawnPoint("plaza").y }, { x: 21 * TILE, y }, { x: end.x, y }, end]);
+    };
+    return { ...g, go };
+  }
+
+  it("seats whoever is at the table, against the robot and then a friend", () => {
+    const { join, tick, go } = atTable();
+    const a = join(crew("calebe"));
+    const b = join(crew("beto"));
+    a.say("table", { do: "join" });
+    tick(20);
+    expect(a.last("table")!.seats).toEqual([null, null]); // too far away
+    go(a, 0);
+    a.say("table", { do: "join" });
+    tick(20);
+    expect(b.last("table")!.seats).toEqual([a.seat, ROBOT]);
+    expect(b.last("notice")!.text).toContain("Calebe");
+    go(b, 1);
+    b.say("table", { do: "join" });
+    tick(20);
+    expect(a.last("table")).toMatchObject({ seats: [a.seat, b.seat], score: [0, 0], phase: "serve" });
+    expect(a.last("notice")!.text).toBe("Ping-pong: Beto x Calebe!");
+  });
+
+  it("moves the player with their racket, not by walking, until they leave", () => {
+    const { join, tick, go } = atTable();
+    const a = join(crew("calebe"));
+    const b = join(custom, "Bia");
+    go(a, 0);
+    a.say("table", { do: "join" });
+    tick(500);
+    a.say("pad", { y: 0 });
+    tick(100);
+    const top = pongStand(0, 0);
+    expect(b.last("pads")!.pads[0]).toBe(0);
+    expect(b.last("snap")!.rows.find((r) => r[0] === a.seat)!.slice(1, 3)).toEqual([top.x, top.y]);
+    a.say("move", { x: top.x, y: top.y - 10, dir: "up", moving: true });
+    tick(200);
+    expect(b.last("snap")!.rows.find((r) => r[0] === a.seat)![2]).toBe(top.y);
+    a.say("table", { do: "leave" });
+    tick(20);
+    expect(b.last("table")!.seats).toEqual([null, null]);
+    a.say("move", { x: top.x, y: top.y - 10, dir: "up", moving: true });
+    expect(a.last("correct")).toBeUndefined();
+    tick(200);
+    expect(b.last("snap")!.rows.find((r) => r[0] === a.seat)![2]).toBe(top.y - 10);
+  });
+
+  it("frees a dropped player's side, and shows the table to newcomers", () => {
+    const { world, join, tick, go } = atTable();
+    const a = join(crew("calebe"));
+    const b = join(crew("beto"));
+    go(a, 0);
+    go(b, 1);
+    a.say("table", { do: "join" });
+    b.say("table", { do: "join" });
+    tick(20);
+    expect(join(custom, "Nova").last("table")!.seats).toEqual([a.seat, b.seat]);
+    world.drop(a, a.seat);
+    tick(20);
+    expect(b.last("table")!.seats).toEqual([ROBOT, b.seat]);
+  });
+
+  it("plays a rally and ignores junk", () => {
+    const { join, tick, go } = atTable();
+    const a = join(crew("calebe"));
+    go(a, 0);
+    a.say("table", { do: "join" }).say("table", { do: "fly" }).say("table", null).say("pad", { y: "9" });
+    tick(20);
+    a.say("table", { do: "swing" });
+    tick(20);
+    expect(a.last("table")).toMatchObject({ phase: "rally", server: 0, flight: { from: 0 } });
+    for (let i = 0; i < PONG.flightMs / 20 + 2; i++) tick(20);
+    // the robot returned it, or missed and the point was mine
+    const now = a.last("table")!;
+    expect(now.flight!.from === 1 || now.score[0] === 1).toBe(true);
   });
 });
 
